@@ -147,9 +147,11 @@ const ProductTable = ({ productsList, groupList, onUpdateProducts, setStockListF
     const openVariantModal = async (product: any, referenceCombination: Record<string, string> | null = null) => {
         const sucursalId = localStorage.getItem("sucursalId") || "";
 
-        let fullProduct = Array.isArray(product?.sucursales)
-            ? product
-            : await fetchFullProductById(product._id);
+        let fullProduct = await fetchFullProductById(product._id);
+
+        if (!fullProduct && Array.isArray(product?.sucursales)) {
+            fullProduct = product;
+        }
 
         if (!fullProduct && sucursalId) {
             fullProduct = reconstructProductFromFlat({

@@ -1,8 +1,9 @@
-import { useMemo, useState } from "react";
+import { useContext, useMemo, useState } from "react";
 import { Table, Select, Input, Switch } from "antd";
 import VariantInfoModal from "./VariantInfoModal.tsx";
 import PromotionPrice from "../../components/PromotionPrice";
 import { matchesAllSearchWords } from "../../utils/search";
+import { UserContext } from "../../context/userContext";
 
 const CRITICAL_STOCK_THRESHOLD = 1;
 
@@ -38,6 +39,8 @@ const ProductTableSeller = ({
     setSelectedCategory,
     onUpdateProducts
 }: Props) => {
+    const { user } = useContext(UserContext) || {};
+    const showStockAlerts = user?.seller_can_access_stock_alerts === true;
     const [filterAvailableStock, setFilterAvailableStock] = useState(false);
     const [selectedProductForList, setSelectedProductForList] = useState<string>("all");
     const [showProductInfoModal, setShowProductInfoModal] = useState(false);
@@ -112,7 +115,7 @@ const ProductTableSeller = ({
             render: (_: any, record: any) => {
                 if (record.esCabecera) return { props: { colSpan: 0 } };
                 const stock = Number(record.stock || 0);
-                const color = stock > CRITICAL_STOCK_THRESHOLD ? "bg-green-500" : stock > 0 ? "bg-amber-500" : "bg-red-500";
+                const color = !showStockAlerts ? "bg-gray-300" : stock > CRITICAL_STOCK_THRESHOLD ? "bg-green-500" : stock > 0 ? "bg-amber-500" : "bg-red-500";
                 return {
                     children: <div className={`w-4 h-4 rounded-full ${color}`} />
                 };
@@ -142,9 +145,9 @@ const ProductTableSeller = ({
                 if (record.esCabecera) return { children: null, props: { colSpan: 0 } };
                 const stock = Number(record.stock || 0);
                 return (
-                    <span className={stock === 0 ? "text-red-700 font-semibold" : stock <= CRITICAL_STOCK_THRESHOLD ? "text-amber-700 font-semibold" : ""}>
+                    <span className={!showStockAlerts ? "" : stock === 0 ? "text-red-700 font-semibold" : stock <= CRITICAL_STOCK_THRESHOLD ? "text-amber-700 font-semibold" : ""}>
                         {stock}
-                        {stock === 0 ? " (agotado)" : stock <= CRITICAL_STOCK_THRESHOLD ? " (critico)" : ""}
+                        {showStockAlerts && (stock === 0 ? " (agotado)" : stock <= CRITICAL_STOCK_THRESHOLD ? " (critico)" : "")}
                     </span>
                 );
             }

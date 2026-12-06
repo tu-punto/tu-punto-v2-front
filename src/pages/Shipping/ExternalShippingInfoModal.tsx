@@ -56,7 +56,8 @@ const calculateV2PickupFee = (row: any, pickedUpAt: Date = new Date()) => {
   const snapshot = row?.external_pricing_snapshot;
   if (!start || !snapshot) return 0;
   const elapsedDays = moment.tz(pickedUpAt, TZ).diff(moment.tz(start, TZ), "days");
-  const weeks = Math.max(0, Math.floor(elapsedDays / 7));
+  const firstFeeDay = Number(row?.pickup_fee_first_after_days) === 14 ? 14 : 7;
+  const weeks = elapsedDays < firstFeeDay ? 0 : 1 + Math.floor((elapsedDays - firstFeeDay) / 7);
   const base = Number(row?.precio_paquete || 0);
   return roundCurrency(Math.max(0, Math.min(Number(snapshot.fee_cap || 0), base + weeks * Number(snapshot.weekly_fee || 0)) - base));
 };

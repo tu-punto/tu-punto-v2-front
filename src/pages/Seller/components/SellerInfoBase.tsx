@@ -64,6 +64,7 @@ import { generateContractAPI, generateServiceOrderAPI, getContractGenerationDown
 import { UserContext } from "../../../context/userContext";
 
 import BranchFields from "./BranchFields";
+import SellerToolFields from "./SellerToolFields";
 import SellerHeader from "./SellerHeader";
 import StatsCards from "./StatsCards";
 import SalesSection from "./SalesSection";
@@ -225,6 +226,8 @@ const SellerInfoPage = ({ visible, onSuccess, onCancel, onRefresh, seller }: any
       is_external: sellerData?.is_external === true,
       can_access_seller_dashboard: sellerData?.can_access_seller_dashboard === true,
       can_access_personal_inventory: sellerData?.can_access_personal_inventory === true,
+      can_access_stock_alerts: sellerData?.can_access_stock_alerts === true,
+      seller_tools_prices: sellerData?.seller_tools_prices || {},
       sucursales: branches,
     };
   };
@@ -257,8 +260,12 @@ const SellerInfoPage = ({ visible, onSuccess, onCancel, onRefresh, seller }: any
         setSellerDetail(detail);
         // El listado puede estar desactualizado; cargar los permisos desde el
         // detalle sin sobrescribir un cambio que el administrador ya haya hecho.
-        ["is_external", "can_access_seller_dashboard", "can_access_personal_inventory"].forEach((field) => {
+        ["is_external", "can_access_seller_dashboard", "can_access_personal_inventory", "can_access_stock_alerts"].forEach((field) => {
           if (!form.isFieldTouched(field)) form.setFieldValue(field, detail[field] === true);
+        });
+        ["dashboard", "inventory", "alerts"].forEach((key) => {
+          const field = ["seller_tools_prices", key];
+          if (!form.isFieldTouched(field)) form.setFieldValue(field, detail.seller_tools_prices?.[key] ?? null);
         });
 
         const saldoPendiente = Number(detail.saldo_pendiente ?? 0);
@@ -830,9 +837,13 @@ const SellerInfoPage = ({ visible, onSuccess, onCancel, onRefresh, seller }: any
   const handleFinish = async (formValues: any) => {
     setLoading(true);
     try {
+      const sellerValues = { ...formValues };
+      if (isSeller) {
+        ["is_external", "can_access_seller_dashboard", "can_access_personal_inventory", "can_access_stock_alerts", "seller_tools_prices"].forEach(key => delete sellerValues[key]);
+      }
       /* 1) seller */
       const resSeller = await updateSellerAPI(seller.key, {
-        ...formValues,
+        ...sellerValues,
         comision_diferente_por_sucursal: formValues.comision_diferente_por_sucursal === true,
         pago_sucursales: (formValues.sucursales || []).map((sucursal: any) => ({
           ...sucursal,
@@ -1339,6 +1350,8 @@ const SellerInfoPage = ({ visible, onSuccess, onCancel, onRefresh, seller }: any
           is_external: seller.is_external === true,
           can_access_seller_dashboard: seller.can_access_seller_dashboard === true,
           can_access_personal_inventory: seller.can_access_personal_inventory === true,
+          can_access_stock_alerts: seller.can_access_stock_alerts === true,
+          seller_tools_prices: seller.seller_tools_prices || {},
           sucursales: seller.pago_sucursales.length
             ? seller.pago_sucursales.map((sucursal: any) => ({
                 ...sucursal,
@@ -1483,12 +1496,7 @@ const SellerInfoPage = ({ visible, onSuccess, onCancel, onRefresh, seller }: any
           <Form.Item name="is_external" valuePropName="checked" style={{ marginBottom: 8 }}>
             <Checkbox>Externo — oculta las pantallas habituales</Checkbox>
           </Form.Item>
-          <Form.Item name="can_access_seller_dashboard" valuePropName="checked" style={{ marginBottom: 8 }}>
-            <Checkbox>Habilitar Mi Dashboard</Checkbox>
-          </Form.Item>
-          <Form.Item name="can_access_personal_inventory" valuePropName="checked" style={{ marginBottom: 0 }}>
-            <Checkbox>Habilitar Mi inventario</Checkbox>
-          </Form.Item>
+          <SellerToolFields offerVersion={sellerDetail ? Number(sellerDetail.seller_tools_offer_version || 0) : null} />
         </Card>}
 
         {/* Servicios por sucursal */}

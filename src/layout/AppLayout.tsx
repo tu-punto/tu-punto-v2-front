@@ -10,6 +10,7 @@ import { useMediaQuery } from "../hooks/useMediaQuery";
 import ServiceAnnouncementGate from "../components/ServiceAnnouncementGate";
 import { TourProvider } from "../context/tourContext";
 import MaintenanceGate from "../components/MaintenanceGate";
+import SellerToolsOfferGate from "../components/SellerToolsOfferGate";
 
 const { Content } = Layout;
 
@@ -75,6 +76,7 @@ const AppLayout = () => {
             </Content>
 
             <ServiceAnnouncementGate />
+            <SellerToolsOfferGate />
 
             {isMobile && <BottomMenu />}
           </Layout>

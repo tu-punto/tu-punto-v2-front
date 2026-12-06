@@ -374,7 +374,7 @@ const PackageEscalationControlModal = ({ visible, onClose }: PackageEscalationCo
           ))}
         </tr></tbody>
       </table>
-      <div style={{ padding: "8px 12px", color: "#64748b", fontSize: 12 }}>La multa inicia tras 7 dÃ­as en “Listo para recoger” y el tope incluye el precio base del paquete.</div>
+      <div style={{ padding: "8px 12px", color: "#64748b", fontSize: 12 }}>Para nuevas entradas en «Listo para recoger», la primera multa se aplica a los 14 días y las siguientes cada 7 días. El tope incluye el precio base.</div>
     </div>
   );
 
