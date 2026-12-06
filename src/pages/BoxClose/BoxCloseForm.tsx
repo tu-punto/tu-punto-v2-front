@@ -12,7 +12,6 @@ import {
   Select,
   Modal,
   Radio,
-  Switch,
   DatePicker,
 } from "antd";
 import { useContext, useEffect, useState } from "react";
@@ -101,6 +100,7 @@ const BoxCloseForm = ({
   const [editingOperationIndex, setEditingOperationIndex] = useState<number | null>(null);
   const [operationForm] = Form.useForm();
   const operationAffectsCompany = Form.useWatch("afecta_empresa", operationForm);
+  const operationType = Form.useWatch("tipo", operationForm);
   const { user } = useContext(UserContext) || {};
   const currentSucursalId = localStorage.getItem("sucursalId") || "";
   const currentUserId = user?._id || user?.id;
@@ -384,10 +384,10 @@ const BoxCloseForm = ({
   const openOperationModal = () => {
     setEditingOperationIndex(null);
     operationForm.setFieldsValue({
-      afecta_empresa: true,
-      tipo: "ingreso",
+      afecta_empresa: undefined,
+      tipo: undefined,
       metodo: "efectivo",
-      categoria: getDefaultOperationCategory("ingreso"),
+      categoria: undefined,
       fecha: selectedDate || dayjs(),
       id_sucursal: currentSucursalId || undefined,
       id_vendedor: undefined,
@@ -622,33 +622,35 @@ const BoxCloseForm = ({
             onCancel={closeOperationModal}
         >
           <Form form={operationForm} layout="vertical">
-            <Card size="small" style={{ marginBottom: 16 }}>
-              <Form.Item
-                name="afecta_empresa"
-                label="Afecta al dinero de la empresa"
-                valuePropName="checked"
-                initialValue={true}
-                style={{ marginBottom: 0 }}
-              >
-                <Switch checkedChildren="Si" unCheckedChildren="No" />
-              </Form.Item>
-            </Card>
             <Form.Item name="tipo" label="Tipo" rules={[{ required: true }]}>
               <Radio.Group
                 buttonStyle="solid"
                 className="w-full"
                 onChange={(event) => {
-                  operationForm.setFieldValue("categoria", getDefaultOperationCategory(event.target.value));
+                  operationForm.setFieldsValue({ categoria: getDefaultOperationCategory(event.target.value), afecta_empresa: undefined });
                 }}
               >
                 <Radio.Button value="ingreso" style={{ width: "50%", textAlign: "center" }}>
-                  Ingresos (Entradas)
+                  INGRESO (ENTRADA DE DINERO)
                 </Radio.Button>
                 <Radio.Button value="gasto" style={{ width: "50%", textAlign: "center" }}>
-                  Gastos (Salidas)
+                  GASTO (SALIDA DE DINERO)
                 </Radio.Button>
               </Radio.Group>
             </Form.Item>
+
+            {operationType && (
+              <Form.Item name="afecta_empresa" label={operationType === "ingreso" ? "¿Es un ingreso propio de la empresa?" : "¿Es un gasto propio de la empresa?"} rules={[{ required: true, message: "Selecciona una opción" }]}>
+                <Radio.Group buttonStyle="solid" className="w-full flex flex-wrap gap-2">
+                  <Radio.Button value={true} className="flex-1 !h-auto !whitespace-normal !text-center">
+                    {operationType === "ingreso" ? "SÍ (COBRO EXTRA, SERVICIO EXTRA)" : "SÍ (COMPRA DE MATERIAL, PAGO DE SERVICIO)"}
+                  </Radio.Button>
+                  <Radio.Button value={false} className="flex-1 !h-auto !whitespace-normal !text-center">
+                    {operationType === "ingreso" ? "NO (DINERO DE OTRA SUCURSAL, COBRO INTERNO NO REGISTRADO, PAGO DE UN VENDEDOR)" : "NO (PAGO DE DELIVERY, ENVÍO A OTRA SUCURSAL, DEPÓSITO AL BANCO, PAGO A UN VENDEDOR)"}
+                  </Radio.Button>
+                </Radio.Group>
+              </Form.Item>
+            )}
 
             <Form.Item name="fecha" label="Fecha" rules={[{ required: true }]}>
               <DatePicker format="DD/MM/YYYY" style={{ width: "100%" }} />

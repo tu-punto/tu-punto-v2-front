@@ -738,8 +738,8 @@ const ExternalShippingInfoModal = ({
     try {
       if (isDeliveredLikeStatus(values.estado_pedido) && buyerDebt > 0) {
         const deliveryType = normalizeDeliveryPaymentCode(values.tipo_de_pago);
-        const qrAmount = roundCurrency(Number(form.getFieldValue("subtotal_qr") || 0));
-        const efectivoAmount = roundCurrency(Number(form.getFieldValue("subtotal_efectivo") || 0));
+        const qrAmount = deliveryType === "1" ? buyerDebt : roundCurrency(Number(form.getFieldValue("subtotal_qr") || 0));
+        const efectivoAmount = deliveryType === "2" ? buyerDebt : roundCurrency(Number(form.getFieldValue("subtotal_efectivo") || 0));
 
         if (!deliveryType) {
           message.error("Debes indicar como pago el comprador al entregar");
@@ -788,11 +788,11 @@ const ExternalShippingInfoModal = ({
             : "",
         subtotal_qr:
           deliveredLikeStatus && buyerDebt > 0
-            ? Number(form.getFieldValue("subtotal_qr") || 0)
+            ? normalizedType === "1" ? buyerDebt : normalizedType === "4" ? Number(form.getFieldValue("subtotal_qr") || 0) : 0
             : 0,
         subtotal_efectivo:
           deliveredLikeStatus && buyerDebt > 0
-            ? Number(form.getFieldValue("subtotal_efectivo") || 0)
+            ? normalizedType === "2" ? buyerDebt : normalizedType === "4" ? Number(form.getFieldValue("subtotal_efectivo") || 0) : 0
             : 0,
       };
 
@@ -879,7 +879,11 @@ const ExternalShippingInfoModal = ({
             Esta entrega ya supero los 5 dias como entregada. Solo se puede ver.
           </div>
         )}
-        <Form form={form} layout="vertical" onFinish={handleSave}>
+        <Form form={form} layout="vertical" onFinish={handleSave} onFinishFailed={({ errorFields }) => {
+          const firstError = errorFields[0];
+          message.error(firstError?.errors?.[0] || "Revisa los campos obligatorios antes de guardar");
+          if (firstError) form.scrollToField(firstError.name);
+        }}>
         <DeliveryDateMetadata
           createdAt={externalShipping?.fecha_pedido}
           pickedUpAt={externalShipping?.hora_entrega_real}

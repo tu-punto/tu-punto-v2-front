@@ -184,6 +184,12 @@ const SellerInfoPage = ({ visible, onSuccess, onCancel, onRefresh, seller }: any
   const isSeller = user?.role === "seller";
   const canManageContracts = user?.role === "admin" || user?.role === "operator";
   const isSuperadmin = user?.is_superadmin === true;
+  const activeBranches = (seller?.pago_sucursales || []).filter(
+    (branch: any) => branch?.activo !== false
+  );
+  const hasActiveCommissionService = branchesEnableCommissionService(activeBranches);
+  const hasActiveSimplePackageService = branchesEnableSimplePackageService(activeBranches);
+  const isExternalSeller = user?.seller_is_external === true || seller?.is_external === true;
   const [serviceFlags, setServiceFlags] = useState({
     hasCommissionService: false,
     hasSimplePackageServiceEnabled: false,
@@ -1531,7 +1537,9 @@ const SellerInfoPage = ({ visible, onSuccess, onCancel, onRefresh, seller }: any
         </Card>
 
         {/* Secciones independientes */}
-        {!(isSeller && serviceFlags.hasSimplePackageServiceEnabled) && (
+        {(!isSeller || (isExternalSeller
+          ? !serviceFlags.hasSimplePackageServiceEnabled
+          : hasActiveCommissionService || hasActiveSimplePackageService)) && (
           <SalesSection
             initialSales={salesData}
             onSalesChange={setSalesData}
@@ -1544,7 +1552,9 @@ const SellerInfoPage = ({ visible, onSuccess, onCancel, onRefresh, seller }: any
           />
         )}
 
-        {!(isSeller && serviceFlags.hasSimplePackageServiceEnabled) && (
+        {(!isSeller || (isExternalSeller
+          ? !serviceFlags.hasSimplePackageServiceEnabled
+          : hasActiveCommissionService)) && (
           <EntryHistorySection initialEntries={entryData} />
         )}
 

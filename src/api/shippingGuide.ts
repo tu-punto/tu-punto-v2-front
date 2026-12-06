@@ -79,9 +79,19 @@ const markAsRegistered = async (shippingGuideID: string) => {
     }
 }
 
-const updateShippingGuideObservationsAPI = async (shippingGuideID: string, observaciones: string) => {
+const markListReceivedAPI = async (shippingGuideID: string) => {
     try {
-        const res = await apiClient.put(`/shippingGuide/observations/${shippingGuideID}`, { observaciones });
+        const res = await apiClient.put(`/shippingGuide/mark-list-received/${shippingGuideID}`);
+        return { success: true, ...res.data };
+    } catch (error) {
+        const err = error as AxiosError;
+        return { success: false, ...(err.response?.data || {}) };
+    }
+};
+
+const updateShippingGuideObservationsAPI = async (shippingGuideID: string, observaciones: string, rechazar = false) => {
+    try {
+        const res = await apiClient.put(`/shippingGuide/observations/${shippingGuideID}`, { observaciones, rechazar });
         return { success: true, ...res.data };
     } catch (error) {
         const err = error as AxiosError;
@@ -99,5 +109,6 @@ export {
     registerShippingGuideAPI,
     markAsDelivered,
     markAsRegistered,
+    markListReceivedAPI,
     updateShippingGuideObservationsAPI,
 }
