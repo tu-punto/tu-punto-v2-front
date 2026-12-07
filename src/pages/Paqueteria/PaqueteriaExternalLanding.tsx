@@ -7,6 +7,7 @@ import { checkLoginAPI, getUserByCookieAPI, logoutUserAPI } from "../../api/user
 import { UserContext } from "../../context/userContext";
 import { normalizeRole } from "../../utils/role";
 import PaqueteriaExternaPortal from "./PaqueteriaExternaPortal";
+import PaqueteriaPage from "./PaqueteriaPage";
 
 export default function PaqueteriaExternalLanding({ slug }: { slug: string }) {
   const { setUser } = useContext(UserContext);
@@ -21,9 +22,14 @@ export default function PaqueteriaExternalLanding({ slug }: { slug: string }) {
     if (!userRes?.success || normalizeRole(userRes.data?.role) !== "paqueteria") return false;
     try {
       const ownCourier = await getMyCourierAPI();
-      if (ownCourier?.data?.tipo !== "externa" || ownCourier.data.slug !== slug) return false;
+      if (ownCourier?.data?.slug !== slug) return false;
       setUser({ ...userRes.data, role: "paqueteria", must_change_password: userRes.data?.must_change_password === true });
       setCompany((current: any) => ({ ...current, ...ownCourier.data }));
+      if (userRes.data?.must_change_password === true) {
+        sessionStorage.setItem("courierPasswordReturn", `/paqueteria/${encodeURIComponent(slug)}`);
+        window.location.assign("/#/change-password");
+        return true;
+      }
       setAuthenticated(true);
       return true;
     } catch {
@@ -67,7 +73,7 @@ export default function PaqueteriaExternalLanding({ slug }: { slug: string }) {
 
   if (loading) return <div className="min-h-screen flex items-center justify-center bg-slate-50"><Spin size="large" /></div>;
   if (error || !company) return <div className="min-h-screen flex items-center justify-center p-5 bg-slate-50"><Alert type="error" showIcon message="Acceso no disponible" description={error || "No se encontró la paquetería."} /></div>;
-  if (authenticated) return <PaqueteriaExternaPortal company={company} />;
+  if (authenticated) return <><div className="flex justify-end px-4 pt-4"><Button onClick={async () => { await logoutUserAPI(); setUser(null); setAuthenticated(false); }}>Cerrar sesión</Button></div>{company.tipo === "externa" ? <PaqueteriaExternaPortal company={company} /> : <PaqueteriaPage />}</>;
 
   const primary = company.color_primario || "#1677ff";
   const secondary = company.color_secundario || "#f8fafc";

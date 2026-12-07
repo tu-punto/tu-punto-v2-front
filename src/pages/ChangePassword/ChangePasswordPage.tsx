@@ -84,6 +84,12 @@ export default function ChangePasswordPage() {
         must_change_password: false,
       });
       message.success("Contraseña actualizada");
+      const courierReturn = sessionStorage.getItem("courierPasswordReturn");
+      sessionStorage.removeItem("courierPasswordReturn");
+      if (nextRole === "paqueteria" && courierReturn && /^\/paqueteria\/[a-z0-9-]+$/.test(courierReturn)) {
+        window.location.assign(courierReturn);
+        return;
+      }
       navigate(getDefaultRedirect(nextRole), { replace: true });
     } finally {
       setLoading(false);

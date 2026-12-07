@@ -39,6 +39,7 @@ export default function PaqueteriasPage() {
   const edit = (row?: any) => {
     const next = row || { tipo: "operativa", activo: true, multa_cada_dias: 7, monto_multa: 0, tarifa_fija: 0, formato_guia: "libre", color_primario: DEFAULT_PRIMARY, color_secundario: DEFAULT_SECONDARY };
     setSelected(row || null);
+    form.resetFields();
     form.setFieldsValue({ ...next, tarifa_pequena: next.tarifa_pequena ?? next.tarifa_fija ?? 0, tarifa_grande: next.tarifa_grande ?? next.tarifa_fija ?? 0, color_primario: next.color_primario || DEFAULT_PRIMARY, color_secundario: next.color_secundario || DEFAULT_SECONDARY });
     setPreviewUrl(next.logo_url || "");
     setLogoFile(null);
@@ -130,6 +131,7 @@ export default function PaqueteriasPage() {
             <Input />
           </Form.Item>
           <Form.Item name="tipo" label="Tipo de paquetería" rules={[{ required: true }]}><Select options={[{ value: "operativa", label: "Operativa Tu Punto" }, { value: "externa", label: "Externa (portal aislado)" }]} /></Form.Item>
+          {companyType !== "externa" && <Form.Item name="slug" label="Enlace de acceso personalizado" extra="Configura este enlace para que la paquetería ingrese sin seleccionar sucursal. Ejemplo: mi-paqueteria" rules={[{ pattern: /^[a-z0-9-]+$/, message: "Usa letras minúsculas, números y guiones" }]}><Input addonBefore="/paqueteria/" placeholder="mi-paqueteria" /></Form.Item>}
           {companyType === "externa" && <div className="mb-5 rounded-lg border border-slate-200 bg-slate-50 p-4"><Form.Item name="slug" label="URL de acceso" rules={[{ required: true }]} extra="Ejemplo: /paqueteria/mi-paqueteria"><Input addonBefore="/paqueteria/" /></Form.Item><Form.Item name="formato_guia" label="Formato de guía propia"><Select options={[{ value: "libre", label: "Guía libre" }, { value: "tupunto", label: "Formato Tu Punto: EXT-000001" }, { value: "personalizado", label: "Formato personalizado" }]} /></Form.Item>{guideFormat === "personalizado" && <Form.Item name="prefijo_guia" label="Prefijo obligatorio" rules={[{ required: true }]}><Input placeholder="Ej. RAP-" /></Form.Item>}</div>}
           {companyType !== "externa" && <>
           <Form.Item name="codigo_guia" label="Código de guía (desde 2)" rules={[{ required: true, message: "Ingresa un código" }, { type: "number", min: 2, message: "El código debe ser 2 o mayor" }]}>

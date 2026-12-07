@@ -189,7 +189,7 @@ const ExternalShippingInfoModal = ({
   const subtotalEfectivo = Number(Form.useWatch("subtotal_efectivo", form) || 0);
   const baseBuyerDebt = useMemo(
     () =>
-      roundCurrency(
+      chargeSource?.liquidacion_paqueteria?.pagada ? 0 : roundCurrency(
         Number(
           chargeSource?.deuda_comprador ??
             chargeSource?.monto_paga_comprador ??
@@ -244,7 +244,7 @@ const ExternalShippingInfoModal = ({
   const canEditDelivery = isAdmin && !isDeliveryLocked && !isAnnulled;
   const canEditCreatedToday = canEditDelivery && isSameBusinessDay(externalShipping?.fecha_pedido);
   const canEditBuyerName = canEditCreatedToday && !isSimplePackage;
-  const canEditChargeSummary = canEditCreatedToday;
+  const canEditChargeSummary = canEditCreatedToday && !externalShipping?.destino_paqueteria;
   const canEditDestination = canEditDelivery;
   const canAnnulExternal =
     isAdmin &&
@@ -252,7 +252,7 @@ const ExternalShippingInfoModal = ({
     !isAnnulled &&
     !isDeliveredExternal &&
     isSameBusinessDay(externalShipping?.fecha_pedido);
-  const shouldAskBuyerPayment = isDeliveredLikeStatus(estadoPedido) && buyerDebt > 0;
+  const shouldAskBuyerPayment = !externalShipping?.destino_paqueteria && isDeliveredLikeStatus(estadoPedido) && buyerDebt > 0;
 
   const externalPaidStatus = String(chargeSource?.esta_pagado || "no").trim().toLowerCase();
   const sellerPaymentLabel =
@@ -737,7 +737,7 @@ const ExternalShippingInfoModal = ({
     }
     setLoading(true);
     try {
-      if (isDeliveredLikeStatus(values.estado_pedido) && buyerDebt > 0) {
+      if (!externalShipping?.destino_paqueteria && isDeliveredLikeStatus(values.estado_pedido) && buyerDebt > 0) {
         const deliveryType = normalizeDeliveryPaymentCode(values.tipo_de_pago);
         const qrAmount = deliveryType === "1" ? buyerDebt : roundCurrency(Number(form.getFieldValue("subtotal_qr") || 0));
         const efectivoAmount = deliveryType === "2" ? buyerDebt : roundCurrency(Number(form.getFieldValue("subtotal_efectivo") || 0));
@@ -784,15 +784,15 @@ const ExternalShippingInfoModal = ({
         mostrar_recogido_por_vendedor: pickedUpBySeller,
         delivered: deliveredLikeStatus,
         tipo_de_pago:
-          deliveredLikeStatus && buyerDebt > 0 && normalizedType
+          !externalShipping?.destino_paqueteria && deliveredLikeStatus && buyerDebt > 0 && normalizedType
             ? DELIVERY_PAYMENT_LABEL_BY_CODE[normalizedType]
             : "",
         subtotal_qr:
-          deliveredLikeStatus && buyerDebt > 0
+          !externalShipping?.destino_paqueteria && deliveredLikeStatus && buyerDebt > 0
             ? normalizedType === "1" ? buyerDebt : normalizedType === "4" ? Number(form.getFieldValue("subtotal_qr") || 0) : 0
             : 0,
         subtotal_efectivo:
-          deliveredLikeStatus && buyerDebt > 0
+          !externalShipping?.destino_paqueteria && deliveredLikeStatus && buyerDebt > 0
             ? normalizedType === "2" ? buyerDebt : normalizedType === "4" ? Number(form.getFieldValue("subtotal_efectivo") || 0) : 0
             : 0,
       };
@@ -838,7 +838,7 @@ const ExternalShippingInfoModal = ({
           >
             Imprimir etiqueta
           </Button>
-          {canSendGuideWhatsapp && (
+          {canSendGuideWhatsapp && !externalShipping?.destino_paqueteria && (
             <>
               <Button
                 icon={<WhatsAppOutlined />}
@@ -1114,11 +1114,10 @@ const ExternalShippingInfoModal = ({
             <Col span={24}>
               <Form.Item name="estado_pedido" label="Estado del pedido" rules={[{ required: true }]}>
                 <Radio.Group disabled={!canEditDelivery}>
-                  {externalShipping?.destino_paqueteria && <Radio.Button value="PARA ENVIAR A OTRA SUCURSAL">Por enviar</Radio.Button>}
                   <Radio.Button value="LISTO PARA RECOGER">Listo para recoger</Radio.Button>
-                  <Radio.Button value="En camino">En camino</Radio.Button>
+                  {!externalShipping?.destino_paqueteria && <Radio.Button value="En camino">En camino</Radio.Button>}
                   <Radio.Button value="Entregado">Entregado</Radio.Button>
-                  {isSimplePackage && (
+                  {isSimplePackage && !externalShipping?.destino_paqueteria && (
                     <Radio.Button value={PICKED_UP_BY_VENDOR_LABEL}>{PICKED_UP_BY_VENDOR_LABEL}</Radio.Button>
                   )}
                 </Radio.Group>
