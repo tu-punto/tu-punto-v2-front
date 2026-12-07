@@ -625,15 +625,15 @@ const BoxCloseForm = ({
             <Form.Item name="tipo" label="Tipo" rules={[{ required: true }]}>
               <Radio.Group
                 buttonStyle="solid"
-                className="w-full"
+                className="flex w-full"
                 onChange={(event) => {
                   operationForm.setFieldsValue({ categoria: getDefaultOperationCategory(event.target.value), afecta_empresa: undefined });
                 }}
               >
-                <Radio.Button value="ingreso" style={{ width: "50%", textAlign: "center" }}>
+                <Radio.Button value="ingreso" className="!flex !h-auto min-h-[44px] min-w-0 flex-1 items-center justify-center !whitespace-normal !px-2 !py-1 !text-center !text-xs !leading-tight">
                   INGRESO (ENTRADA DE DINERO)
                 </Radio.Button>
-                <Radio.Button value="gasto" style={{ width: "50%", textAlign: "center" }}>
+                <Radio.Button value="gasto" className="!flex !h-auto min-h-[44px] min-w-0 flex-1 items-center justify-center !whitespace-normal !px-2 !py-1 !text-center !text-xs !leading-tight">
                   GASTO (SALIDA DE DINERO)
                 </Radio.Button>
               </Radio.Group>
