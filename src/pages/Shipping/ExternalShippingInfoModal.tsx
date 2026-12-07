@@ -14,6 +14,7 @@ import {
 import QzPrinterSelector from "./QzPrinterSelector";
 import DeliveryDateMetadata from "./DeliveryDateMetadata";
 import { PICKED_UP_BY_VENDOR_LABEL, isDeliveredLikeStatus, resolvePickupStatus } from "./shippingStatus";
+import { deliverCourierOrderAPI } from "../../api/paqueteriaPortal";
 
 interface ExternalShippingInfoModalProps {
   visible: boolean;
@@ -24,6 +25,7 @@ interface ExternalShippingInfoModalProps {
   canViewAnnulledBy?: boolean;
   canSendGuideWhatsapp: boolean;
   sucursals?: any[];
+  courierMode?: boolean;
 }
 
 const roundCurrency = (value: number) => +Number(value || 0).toFixed(2);
@@ -139,6 +141,7 @@ const ExternalShippingInfoModal = ({
   canViewAnnulledBy = false,
   canSendGuideWhatsapp,
   sucursals = [],
+  courierMode = false,
 }: ExternalShippingInfoModalProps) => {
   const [form] = Form.useForm();
   const [loading, setLoading] = useState(false);
@@ -241,18 +244,18 @@ const ExternalShippingInfoModal = ({
   const isDeliveredExternal =
     String(externalShipping?.estado_pedido || "").trim() === "Entregado" || externalShipping?.delivered === true;
   const isDeliveryLocked = isDeliveryEditLockedAfterFiveDays(externalShipping);
-  const canEditDelivery = isAdmin && !isDeliveryLocked && !isAnnulled;
-  const canEditCreatedToday = canEditDelivery && isSameBusinessDay(externalShipping?.fecha_pedido);
+  const canEditDelivery = courierMode ? Boolean(externalShipping?.destino_paqueteria && externalShipping?.estado_pedido === "LISTO PARA RECOGER" && !isAnnulled) : isAdmin && !isDeliveryLocked && !isAnnulled;
+  const canEditCreatedToday = !courierMode && canEditDelivery && isSameBusinessDay(externalShipping?.fecha_pedido);
   const canEditBuyerName = canEditCreatedToday && !isSimplePackage;
   const canEditChargeSummary = canEditCreatedToday && !externalShipping?.destino_paqueteria;
-  const canEditDestination = canEditDelivery;
+  const canEditDestination = !courierMode && canEditDelivery;
   const canAnnulExternal =
-    isAdmin &&
+    !courierMode && isAdmin &&
     !isSimplePackage &&
     !isAnnulled &&
     !isDeliveredExternal &&
     isSameBusinessDay(externalShipping?.fecha_pedido);
-  const shouldAskBuyerPayment = !externalShipping?.destino_paqueteria && isDeliveredLikeStatus(estadoPedido) && buyerDebt > 0;
+  const shouldAskBuyerPayment = !courierMode && !externalShipping?.destino_paqueteria && isDeliveredLikeStatus(estadoPedido) && buyerDebt > 0;
 
   const externalPaidStatus = String(chargeSource?.esta_pagado || "no").trim().toLowerCase();
   const sellerPaymentLabel =
@@ -731,6 +734,14 @@ const ExternalShippingInfoModal = ({
 
   const handleSave = async (values: any) => {
     if (!externalShipping?._id) return;
+    if (courierMode) {
+      if (!canEditDelivery || values.estado_pedido !== "Entregado") { message.info("Selecciona Entregado para confirmar la entrega"); return; }
+      setLoading(true);
+      try { await deliverCourierOrderAPI(externalShipping._id); message.success("Paquete entregado"); onSaved(); }
+      catch (error: any) { message.error(error?.response?.data?.msg || "No se pudo confirmar la entrega"); }
+      finally { setLoading(false); }
+      return;
+    }
     if (isDeliveryLocked) {
       message.warning("Esta entrega ya supero los 5 dias como entregada. Solo se puede ver.");
       return;
@@ -830,14 +841,14 @@ const ExternalShippingInfoModal = ({
               Anular pedido
             </Button>
           )}
-          <Button
+          {!courierMode && <Button
             icon={<PrinterOutlined />}
             loading={printingQr}
             disabled={!externalShipping?.numero_guia || sendingBuyerWhatsapp || sendingSellerWhatsapp}
             onClick={handleOpenPrintOptions}
           >
             Imprimir etiqueta
-          </Button>
+          </Button>}
           {canSendGuideWhatsapp && !externalShipping?.destino_paqueteria && (
             <>
               <Button
@@ -943,11 +954,11 @@ const ExternalShippingInfoModal = ({
                 <InputNumber prefix="Bs." style={{ width: "100%" }} readOnly />
               </Form.Item>
             </Col>
-            <Col span={8}>
+            {!courierMode && <Col span={8}>
               <Form.Item label="Precio del envio">
                 <Input value={`Bs. ${shippingPrice.toFixed(2)}`} readOnly />
               </Form.Item>
-            </Col>
+            </Col>}
             <Col span={8}>
               <Form.Item label="Precio total del servicio">
                 <Input value={`Bs. ${totalServicePrice.toFixed(2)}`} readOnly />
@@ -1053,7 +1064,7 @@ const ExternalShippingInfoModal = ({
                 )}
               </Form.Item>
             </Col>
-            <Col span={8}>
+            {!courierMode && <Col span={8}>
               <Form.Item label="Pago del vendedor registrado">
                 {chargeEditing ? (
                   <Form.Item name="metodo_pago" noStyle>
@@ -1070,7 +1081,7 @@ const ExternalShippingInfoModal = ({
                   <Input value={sellerPaymentLabel} readOnly />
                 )}
               </Form.Item>
-            </Col>
+            </Col>}
             <Col span={8}>
               <Form.Item label="Monto vendedor">
                 {chargeEditing ? (
@@ -1115,7 +1126,7 @@ const ExternalShippingInfoModal = ({
               <Form.Item name="estado_pedido" label="Estado del pedido" rules={[{ required: true }]}>
                 <Radio.Group disabled={!canEditDelivery}>
                   <Radio.Button value="LISTO PARA RECOGER">Listo para recoger</Radio.Button>
-                  {!externalShipping?.destino_paqueteria && <Radio.Button value="En camino">En camino</Radio.Button>}
+                  {!courierMode && !externalShipping?.destino_paqueteria && <Radio.Button value="En camino">En camino</Radio.Button>}
                   <Radio.Button value="Entregado">Entregado</Radio.Button>
                   {isSimplePackage && !externalShipping?.destino_paqueteria && (
                     <Radio.Button value={PICKED_UP_BY_VENDOR_LABEL}>{PICKED_UP_BY_VENDOR_LABEL}</Radio.Button>

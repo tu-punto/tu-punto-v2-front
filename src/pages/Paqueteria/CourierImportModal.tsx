@@ -16,7 +16,7 @@ export default function CourierImportModal({ open, onClose, routes, company, onI
   const [progress, setProgress] = useState(0);
 
   const download = () => {
-    const sheet = XLSX.utils.aoa_to_sheet([["Comprador", "Celular", "Descripcion", "Tamano", "Quien paga", "Monto mixto", "Pago recibido"], ["Ejemplo", "59170000000", "Paquete de ejemplo", "pequeno", "comprador", "", "no"]]);
+    const sheet = XLSX.utils.aoa_to_sheet([["Comprador", "Celular", "Descripcion", "Tamano", "Quien paga", "Monto mixto"], ["Ejemplo", "59170000000", "Paquete de ejemplo", "pequeno", "comprador", ""]]);
     const book = XLSX.utils.book_new(); XLSX.utils.book_append_sheet(book, sheet, "Paquetes"); XLSX.writeFile(book, "plantilla-paqueteria.xlsx");
   };
 
@@ -29,7 +29,7 @@ export default function CourierImportModal({ open, onClose, routes, company, onI
       if (!sheet) throw new Error("El archivo no contiene una hoja");
       const data = XLSX.utils.sheet_to_json<unknown[]>(sheet, { header: 1, defval: "", blankrows: true });
       const header = (data[0] || []).map((v) => clean(v).toLowerCase().normalize("NFD").replace(/[\u0300-\u036f]/g, ""));
-      const required = ["comprador", "celular", "descripcion", "tamano", "quien paga", "monto mixto", "pago recibido"];
+      const required = ["comprador", "celular", "descripcion", "tamano", "quien paga", "monto mixto"];
       if (required.some((h) => !header.includes(h))) throw new Error("Usa la plantilla descargada sin cambiar los nombres de las columnas");
       const get = (row: unknown[], name: string) => row[header.indexOf(name)];
       const parsed: ImportRow[] = [];
@@ -40,12 +40,12 @@ export default function CourierImportModal({ open, onClose, routes, company, onI
         const payer = clean(get(values, "quien paga")).toLowerCase().normalize("NFD").replace(/[\u0300-\u036f]/g, ""); const received = clean(get(values, "pago recibido")).toLowerCase().normalize("NFD").replace(/[\u0300-\u036f]/g, "") || "no";
         const rawAmount = clean(get(values, "monto mixto")); const amount = Number(rawAmount || 0);
         if ((!comprador && !telefono_comprador) || !descripcion_paquete) throw new Error(`Fila ${fila}: ingresa comprador o celular y descripción`);
-        if (!["pequeno", "grande"].includes(size) || !["comprador", "paqueteria", "mixto"].includes(payer) || !["si", "no"].includes(received)) throw new Error(`Fila ${fila}: revisa tamaño, quién paga o pago recibido`);
+        if (!["pequeno", "grande"].includes(size) || !["comprador", "vendedor", "paqueteria", "mixto"].includes(payer) || !["si", "no"].includes(received)) throw new Error(`Fila ${fila}: revisa tamaño o quién paga`);
         if (payer === "mixto" && (!Number.isFinite(amount) || amount <= 0)) throw new Error(`Fila ${fila}: ingresa el monto mixto`);
         const price = Number(size === "grande" ? company?.tarifa_grande ?? company?.tarifa_fija : company?.tarifa_pequena ?? company?.tarifa_fija);
         if (payer === "mixto" && (!Number.isFinite(price) || amount >= price || Math.abs(amount * 100 - Math.round(amount * 100)) > 0.000001)) throw new Error(`Fila ${fila}: el aporte mixto debe ser menor a la tarifa y tener máximo dos decimales`);
         if (payer === "comprador" && received === "si") throw new Error(`Fila ${fila}: el pago recibido solo aplica al aporte de la paquetería`);
-        parsed.push({ fila, comprador, telefono_comprador, descripcion_paquete, package_size: size === "grande" ? "grande" : "estandar", esta_pagado: payer === "mixto" ? "mixto" : payer === "paqueteria" ? "si" : "no", monto_paga_vendedor: amount, vendedor_pagado: received === "si" });
+        parsed.push({ fila, comprador, telefono_comprador, descripcion_paquete, package_size: size === "grande" ? "grande" : "estandar", esta_pagado: payer === "mixto" ? "mixto" : payer === "paqueteria" || payer === "vendedor" ? "si" : "no", monto_paga_vendedor: amount, vendedor_pagado: received === "si" });
       });
       if (!parsed.length || parsed.length > 500) throw new Error("El archivo debe tener entre 1 y 500 paquetes");
       const hash = await crypto.subtle.digest("SHA-256", buffer);

@@ -24,6 +24,7 @@ import {
 } from "./shippingStatus";
 import moment from "moment-timezone";
 import { includesNormalized } from "../../utils/search";
+import "./ShippingTable.css";
 
 const { Option } = Select;
 const EXTERNAL_VENDOR_FILTER = "__EXTERNO__";
@@ -203,9 +204,11 @@ const getShippingDateSortValue = (value: unknown) => {
 const ShippingTable = ({
     refreshKey,
     onHeaderActionChange,
+    courier,
 }: {
     refreshKey: number;
     onHeaderActionChange?: (action: ShippingHeaderAction) => void;
+    courier?: { company: any; rows: any[]; onCreate: () => void; onReload: () => void; renderActions: (row: any) => React.ReactNode };
 }) => {
     const { user }: any = useContext(UserContext);
     const [shippingData, setShippingData] = useState<any[]>([]);
@@ -270,7 +273,8 @@ const ShippingTable = ({
     const lastDeliveryCountFilterKeyRef = useRef("");
 
     const [isMobile, setIsMobile] = useState(false);
-    const canManageExternal = isAdmin || isOperator || isSuperadminUser(user);
+    const isCourier = Boolean(courier);
+    const canManageExternal = !isCourier && (isAdmin || isOperator || isSuperadminUser(user));
     const currentSucursalId = localStorage.getItem("sucursalId") || "";
     const currentSucursal = sucursal.find((s: any) =>
         String(s._id) === String(currentSucursalId) ||
@@ -680,6 +684,16 @@ const ShippingTable = ({
     const fetchShippings = async () => {
         setLoadingTable(true);
         try {
+            if (courier) {
+                const mapped = courier.rows.map((row: any) => ({ ...row, hora_entrega_acordada: row.fecha_pedido, cliente: row.comprador, telefono_cliente: row.telefono_comprador, carnet_cliente: row.carnet_vendedor, lugar_origen: row.origen_paqueteria ? { nombre: courier.company?.nombre } : row.origen_sucursal, lugar_entrega: row.destino_paqueteria ? courier.company?.nombre : row.destino_sucursal?.nombre || row.lugar_entrega }));
+                const filtered = mapped.filter((row: any) => (!selectedLocation || row.lugar_entrega === selectedLocation) && (!searchCliente || [row.numero_guia, row.comprador, row.telefono_comprador, row.carnet_vendedor, row.vendedor].some((v) => includesNormalized(v, searchCliente))));
+                const counts = { todos: filtered.length, listo_para_recoger: filtered.filter((r: any) => r.estado_pedido === READY_FOR_PICKUP_STATUS).length, para_enviar: filtered.filter((r: any) => r.estado_pedido === SEND_TO_BRANCH_STATUS).length, en_camino: filtered.filter((r: any) => r.estado_pedido === IN_TRANSIT_STATUS).length, deliverys: 0, entregado: filtered.filter((r: any) => r.estado_pedido === "Entregado").length };
+                const statusMap: Record<string, string> = { "En Espera": READY_FOR_PICKUP_STATUS, para_enviar: SEND_TO_BRANCH_STATUS, en_camino: IN_TRANSIT_STATUS, entregado: "Entregado" };
+                const selected = selectedStatus === FILTER_ALL ? filtered : filtered.filter((r: any) => r.estado_pedido === statusMap[selectedStatus]);
+                setTabCounts(counts); setTableTotal(selected.length); setShippingData(selected.slice((tablePage - 1) * tablePageSize, tablePage * tablePageSize));
+                setSucursal(Array.from(new Set(mapped.map((r: any) => r.lugar_entrega).filter(Boolean))).map((nombre) => ({ _id: nombre, nombre })));
+                return;
+            }
             const from = dateRange[0] ? moment(dateRange[0]).startOf("day").toISOString() : undefined;
             const to = dateRange[1] ? moment(dateRange[1]).endOf("day").toISOString() : undefined;
             const sellerIdToQuery =
@@ -847,7 +861,7 @@ const ShippingTable = ({
     }, [selectedStatus, selectedLocation, otherLocation, dateRange, selectedVendedor, externalSellerSearch, searchCliente]);
 
     useEffect(() => {
-        if (branchTransferMode) {
+        if (!isCourier && branchTransferMode) {
             void loadBranchTransferRows(branchTransferMode);
             return;
         }
@@ -953,6 +967,7 @@ const ShippingTable = ({
             dataIndex: 'vendedor',
             key: 'vendedor',
             render: (_: any, record: any) => {
+                if (isCourier) return record.vendedor || 'Sin vendedor';
                 if (record.is_external) {
                     if (String(record?.service_origin || "") === "simple_package") {
                         return record?.vendedor || 'Sin vendedor';
@@ -1026,6 +1041,7 @@ const ShippingTable = ({
             title: 'Acciones',
             key: 'catalog_actions',
             render: (_: any, record: any) =>
+                courier ? <span onClick={(event) => event.stopPropagation()}>{courier.renderActions(record)}</span> :
                 record?.origen_pedido === "catalogo" && isWaitingStatus(record?.estado_pedido) && canManageExternal ? (
                     <Button
                         danger
@@ -1068,6 +1084,7 @@ const ShippingTable = ({
     const visibleColumns = columns.filter(Boolean);
 
     const openShippingDetail = async (record: any) => {
+        if (isCourier) { setSelectedExternalShipping(record); setIsExternalInfoVisible(true); return; }
         if (record.is_external) {
             const fullExternal = await getExternalSaleByIdAPI(record._id);
             if (fullExternal?.success === false) {
@@ -1094,8 +1111,8 @@ const ShippingTable = ({
     };
 
     useEffect(() => {
-        fetchSucursal();
-    }, []);
+        if (!isCourier) fetchSucursal();
+    }, [isCourier]);
 
     useEffect(() => {
         fetchShippings();
@@ -1113,9 +1130,10 @@ const ShippingTable = ({
         externalSellerSearch,
         searchCliente,
         user?.id_vendedor,
-        sucursal.length
+        isCourier ? courier?.rows : sucursal.length
     ]);
     useEffect(() => {
+        if (isCourier) return;
         const fetchVendedores = async () => {
             try {
                 const response = await getSellersBasicAPI();
@@ -1125,10 +1143,10 @@ const ShippingTable = ({
             }
         };
         fetchVendedores();
-    }, []);
+    }, [isCourier]);
 
     useEffect(() => {
-        if (!(isAdmin || isOperator)) return;
+        if (isCourier || !(isAdmin || isOperator)) return;
 
         let cancelled = false;
 
@@ -1161,6 +1179,7 @@ const ShippingTable = ({
     }, [
         isAdmin,
         isOperator,
+        isCourier,
         refreshKey,
     ]);
 
@@ -1335,7 +1354,7 @@ const ShippingTable = ({
                     }}
                     allowClear
                 >
-                    <Option value="other">Otro lugar</Option>
+                    {!isCourier && <Option value="other">Otro lugar</Option>}
                     {sucursal.map((suc: any) => (
                         <Option key={suc._id || suc.id_sucursal} value={suc.nombre}>
                             {suc.nombre}
@@ -1350,14 +1369,14 @@ const ShippingTable = ({
                         onChange={(e) => setOtherLocation(e.target.value)}
                     />
                 )}
-                {canManageExternal && (
+                {(canManageExternal || isCourier) && (
                     <Tooltip title="Registrar entrega externa">
                         <Button
                             data-tour-id="shipping-external-create-button"
                             className="shipping-filter-action shipping-filter-create"
                             type="primary"
                             icon={<span className="inline-flex items-center gap-0.5"><InboxOutlined /><ArrowRightOutlined /></span>}
-                            onClick={() => setIsExternalCreateVisible(true)}
+                            onClick={() => courier ? courier.onCreate() : setIsExternalCreateVisible(true)}
                             style={{ height: 46, borderRadius: 10, fontWeight: 700 }}
                         >
                             Externos
@@ -1562,7 +1581,7 @@ const ShippingTable = ({
                         )}
                     </button>
 
-                    <button
+                    {!isCourier && <button
                         type="button"
                         onClick={() => setSelectedStatus(FILTER_DELIVERIES)}
                         style={{
@@ -1588,7 +1607,7 @@ const ShippingTable = ({
                                 {deliveriesCount}
                             </span>
                         )}
-                    </button>
+                    </button>}
 
                     <button
                         type="button"
@@ -1668,10 +1687,9 @@ const ShippingTable = ({
                     {currentRows.map((record: any) => {
                         const statusMeta = getVisualStatusMeta(record, statusNow, isVendedor);
                         return (
-                            <button
+                            <div key={record.key || record._id}><button
                                 type="button"
                                 className="shipping-mobile-card"
-                                key={record.key || record._id}
                                 onClick={() => openShippingDetail(record)}
                             >
                                 <div className="shipping-mobile-card-header">
@@ -1698,7 +1716,7 @@ const ShippingTable = ({
                                     <span>Carnet</span>
                                     <strong>{record.carnet_cliente || "-"}</strong>
                                 </div>
-                            </button>
+                            </button>{courier && <div className="flex flex-wrap gap-2 py-2">{courier.renderActions(record)}</div>}</div>
                         );
                     })}
                     <Pagination
@@ -1745,6 +1763,7 @@ const ShippingTable = ({
                 scroll={{ x: "max-content" }}
                 onRow={(record) => ({
                     onClick: async () => {
+                        if (isCourier) { void openShippingDetail(record); return; }
                         if ((record as any).is_external) {
                             const fullExternal = await getExternalSaleByIdAPI((record as any)._id);
                             if (fullExternal?.success === false) {
@@ -1890,7 +1909,7 @@ const ShippingTable = ({
                 </div>
             </Modal>
 
-            <ShippingInfoModal
+            {!isCourier && <ShippingInfoModal
                 visible={isModalVisible && !isModaStatelVisible}
                 shipping={selectedShipping}
                 sucursals={sucursal} // <-- esta línea es clave
@@ -1901,10 +1920,11 @@ const ShippingTable = ({
                 }}
                 isAdmin={canManageExternal}
 
-            />
+            />}
             </div>
 
-            <ShippingStateModal
+            {isCourier && <ExternalShippingInfoModal courierMode visible={isExternalInfoVisible} externalShipping={selectedExternalShipping} isAdmin={false} canSendGuideWhatsapp={false} onClose={() => { setIsExternalInfoVisible(false); setSelectedExternalShipping(null); }} onSaved={() => { setIsExternalInfoVisible(false); setSelectedExternalShipping(null); courier?.onReload(); }} />}
+            {!isCourier && <><ShippingStateModal
                 visible={isModaStatelVisible}
                 order={selectedShipping}
                 onClose={() => {
@@ -1951,7 +1971,7 @@ const ShippingTable = ({
                 onChanged={() => {
                     fetchShippings();
                 }}
-            />
+            /></>}
         </div>
     );
 };
