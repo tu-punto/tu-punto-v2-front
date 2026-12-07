@@ -1,5 +1,9 @@
 import { apiClient } from "./apiClient";
 export const getPaqueteriasAPI = async () => (await apiClient.get("/paqueterias")).data;
+export const getCourierSettlementAPI = async (id: string) => (await apiClient.get(`/paqueterias/${id}/liquidaciones`)).data;
+export const recordCourierCollectionAPI = async (id: string, orderId: string, data: { pagador: string; receptor: string; monto: number; clave: string }) => (await apiClient.post(`/paqueterias/${id}/liquidaciones/${orderId}/cobros`, data)).data;
+export const settleCourierOrderAPI = async (id: string, orderId: string) => (await apiClient.post(`/paqueterias/${id}/liquidaciones/${orderId}/pagar`)).data;
+export const setHistoricalCourierShareAPI = async (id: string, orderId: string, monto: number) => (await apiClient.post(`/paqueterias/${id}/liquidaciones/${orderId}/monto-historico`, { monto })).data;
 export const getPublicPaqueteriaBySlugAPI = async (slug: string) =>
   (await apiClient.get(`/paqueterias/public/${encodeURIComponent(slug)}`)).data;
 export const createPaqueteriaAPI = async (data: unknown) => (await apiClient.post("/paqueterias", data)).data;

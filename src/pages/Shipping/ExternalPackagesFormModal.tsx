@@ -201,7 +201,7 @@ const ExternalPackagesFormModal = ({ visible, onClose, onCreated, currentSucursa
 
   const getEscalatedPackagePrice = (position = packageCount, packageSize = "estandar", routeId = "") => {
     const courierRoute = branchPrices.find((row: any) => String(row?._id || "") === String(routeId) && row?.destino_tipo === "paqueteria");
-    if (courierRoute) return Number(courierRoute?.destino_paqueteria?.tarifa_fija || 0);
+    if (courierRoute) return Number(packageSize === "grande" ? courierRoute?.destino_paqueteria?.tarifa_grande ?? courierRoute?.destino_paqueteria?.tarifa_fija ?? 0 : courierRoute?.destino_paqueteria?.tarifa_pequena ?? courierRoute?.destino_paqueteria?.tarifa_fija ?? 0);
     const config = escalationConfigs.find(
       (row: any) => String(row?.route?._id || row?.route || "") === String(routeId) && row?.service_origin === "external"
     );

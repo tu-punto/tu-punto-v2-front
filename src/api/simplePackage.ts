@@ -70,6 +70,7 @@ export const getSellerHistorySimplePackagesAPI = async (params?: { sellerId?: st
 
 export const upsertSimplePackageBranchPriceAPI = async (payload: {
   originBranchId: string;
+  originType?: "sucursal" | "paqueteria";
   destinationId?: string;
   destinationType?: "sucursal" | "paqueteria";
   /** @deprecated Use destinationId. Kept for existing branch-to-branch callers. */

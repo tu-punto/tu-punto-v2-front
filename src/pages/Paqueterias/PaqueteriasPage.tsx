@@ -3,6 +3,7 @@ import { Button, ColorPicker, Form, Image, Input, InputNumber, Modal, Select, Sp
 import type { UploadFile } from "antd";
 import { useEffect, useState } from "react";
 import { checkPaqueteriaGuideCodeAPI, createPaqueteriaAPI, getPaqueteriasAPI, updatePaqueteriaAPI, uploadPaqueteriaLogoAPI } from "../../api/paqueterias";
+import PaqueteriaLiquidacionesModal from "./PaqueteriaLiquidacionesModal";
 
 const DEFAULT_PRIMARY = "#1677ff";
 const DEFAULT_SECONDARY = "#ffffff";
@@ -12,6 +13,7 @@ const allowedLogoTypes = ["image/jpeg", "image/png", "image/webp"];
 export default function PaqueteriasPage() {
   const [rows, setRows] = useState<any[]>([]);
   const [selected, setSelected] = useState<any>(null);
+  const [settlementCompany, setSettlementCompany] = useState<any>(null);
   const [open, setOpen] = useState(false);
   const [saving, setSaving] = useState(false);
   const [checkingCode, setCheckingCode] = useState(false);
@@ -37,7 +39,7 @@ export default function PaqueteriasPage() {
   const edit = (row?: any) => {
     const next = row || { tipo: "operativa", activo: true, multa_cada_dias: 7, monto_multa: 0, tarifa_fija: 0, formato_guia: "libre", color_primario: DEFAULT_PRIMARY, color_secundario: DEFAULT_SECONDARY };
     setSelected(row || null);
-    form.setFieldsValue({ ...next, color_primario: next.color_primario || DEFAULT_PRIMARY, color_secundario: next.color_secundario || DEFAULT_SECONDARY });
+    form.setFieldsValue({ ...next, tarifa_pequena: next.tarifa_pequena ?? next.tarifa_fija ?? 0, tarifa_grande: next.tarifa_grande ?? next.tarifa_fija ?? 0, color_primario: next.color_primario || DEFAULT_PRIMARY, color_secundario: next.color_secundario || DEFAULT_SECONDARY });
     setPreviewUrl(next.logo_url || "");
     setLogoFile(null);
     setOpen(true);
@@ -114,13 +116,14 @@ export default function PaqueteriasPage() {
         dataSource={rows}
         columns={[
           { title: "Nombre", dataIndex: "nombre" },
-          { title: "Código", dataIndex: "codigo_guia", render: (value) => `-${value}` },
-          { title: "Tarifa", dataIndex: "tarifa_fija", render: (value) => `Bs. ${Number(value).toFixed(2)}` },
-          { title: "Multa", render: (_, row) => `Bs. ${row.monto_multa} / ${row.multa_cada_dias} días` },
+          { title: "Código", dataIndex: "codigo_guia", render: (value) => value == null ? "—" : `-${value}` },
+          { title: "Tarifas", render: (_, row) => row.tipo === "externa" ? "—" : `Peq. Bs. ${Number(row.tarifa_pequena ?? row.tarifa_fija ?? 0).toFixed(2)} / Grande Bs. ${Number(row.tarifa_grande ?? row.tarifa_fija ?? 0).toFixed(2)}` },
+          { title: "Multa", render: (_, row) => row.monto_multa == null || row.multa_cada_dias == null ? "—" : `Bs. ${row.monto_multa} / ${row.multa_cada_dias} días` },
           { title: "Estado", dataIndex: "activo", render: (value) => <Tag color={value ? "green" : "default"}>{value ? "Activa" : "Inactiva"}</Tag> },
-          { title: "", render: (_, row) => <Button onClick={() => edit(row)}>Editar</Button> },
+          { title: "", render: (_, row) => <Space><Button onClick={() => edit(row)}>Editar</Button>{row.tipo !== "externa" && <Button onClick={() => setSettlementCompany(row)}>Saldos</Button>}</Space> },
         ]}
       />
+      <PaqueteriaLiquidacionesModal company={settlementCompany} onClose={() => setSettlementCompany(null)} />
       <Modal title={selected ? "Editar paquetería" : "Nueva paquetería"} open={open} onCancel={() => setOpen(false)} footer={null} destroyOnClose width={680}>
         <Form form={form} layout="vertical" onFinish={save} className="pt-2">
           <Form.Item name="nombre" label="Nombre comercial" rules={[{ required: true, message: "Ingresa el nombre comercial" }]}>
@@ -140,7 +143,10 @@ export default function PaqueteriasPage() {
             <div className="mt-1 text-xs text-slate-500">El último número identifica a esta paquetería.</div>
           </div>
           <div className="grid grid-cols-1 gap-x-4 md:grid-cols-2">
-            <Form.Item name="tarifa_fija" label="Tarifa fija (Bs.)" rules={[{ required: true, message: "Ingresa la tarifa" }]}><InputNumber min={0} precision={2} style={{ width: "100%" }} /></Form.Item>
+            <Form.Item name="tarifa_pequena" label="Paquete pequeño (Bs.)" rules={[{ required: true, type: "number", min: 0, message: "Ingresa la tarifa" }]}><InputNumber min={0} precision={2} style={{ width: "100%" }} /></Form.Item>
+            <Form.Item name="tarifa_grande" label="Paquete grande (Bs.)" rules={[{ required: true, type: "number", min: 0, message: "Ingresa la tarifa" }]}><InputNumber min={0} precision={2} style={{ width: "100%" }} /></Form.Item>
+            <Form.Item name="monto_para_tupunto" label="Para Tu Punto por paquete (Bs.)" rules={[{ required: true, type: "number", min: 0, message: "Ingresa un monto válido" }]}><InputNumber min={0} precision={2} style={{ width: "100%" }} /></Form.Item>
+            <Form.Item name="paga_delivery" label="Quién paga el delivery" initialValue="tupunto" rules={[{ required: true }]}><Select options={[{ value: "tupunto", label: "Tu Punto" }, { value: "paqueteria", label: "Paquetería" }]} /></Form.Item>
             <Form.Item name="multa_cada_dias" label="Multa cada X días" rules={[{ required: true, message: "Ingresa el intervalo" }]}><InputNumber min={1} precision={0} style={{ width: "100%" }} /></Form.Item>
             <Form.Item name="monto_multa" label="Monto de multa (Bs.)" rules={[{ required: true, message: "Ingresa el monto" }]}><InputNumber min={0} precision={2} style={{ width: "100%" }} /></Form.Item>
             <Form.Item name="activo" label="Activa" valuePropName="checked"><Switch /></Form.Item>

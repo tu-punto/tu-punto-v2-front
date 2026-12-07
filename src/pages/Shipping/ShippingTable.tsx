@@ -85,8 +85,8 @@ const shouldDisplayInTransit = (pedido: any, now: moment.Moment) => {
 };
 
 const isInterbranchTransferOrder = (pedido: any) => {
-    const originId = resolveBranchId(pedido?.lugar_origen) || resolveBranchId(pedido?.origen_sucursal) || resolveBranchId(pedido?.sucursal);
-    const destinationId = resolveBranchId(pedido?.destino_sucursal) || resolveBranchId(pedido?.sucursal) || resolveBranchId(pedido?.lugar_entrega);
+    const originId = resolveBranchId(pedido?.origen_paqueteria) || resolveBranchId(pedido?.lugar_origen) || resolveBranchId(pedido?.origen_sucursal) || resolveBranchId(pedido?.sucursal);
+    const destinationId = resolveBranchId(pedido?.destino_paqueteria) || resolveBranchId(pedido?.destino_sucursal) || resolveBranchId(pedido?.sucursal) || resolveBranchId(pedido?.lugar_entrega);
     return Boolean(originId && destinationId && String(originId) !== String(destinationId));
 };
 
@@ -315,11 +315,13 @@ const ShippingTable = ({
     );
 
     const getOriginBranchId = (pedido: any) =>
+        resolveBranchId(pedido?.origen_paqueteria) ||
         resolveBranchId(pedido?.lugar_origen) ||
         resolveBranchId(pedido?.origen_sucursal) ||
         resolveBranchId(pedido?.sucursal);
 
     const getDestinationBranchId = (pedido: any) =>
+        resolveBranchId(pedido?.destino_paqueteria) ||
         resolveBranchId(pedido?.destino_sucursal) ||
         resolveBranchId(pedido?.sucursal) ||
         resolveBranchId(pedido?.lugar_entrega);
@@ -362,6 +364,12 @@ const ShippingTable = ({
     const selectedBranchTransferRows = branchTransferRows.filter((row: any) =>
         branchTransferModal.selectedRowKeys.includes(String(row?._id || row?.key || ""))
     );
+    const isDeliveryCostApplicable = (row: any, mode: "send" | "receive") => {
+        if (!row?.paqueteria) return true;
+        if (row?.paqueteria_pricing_snapshot?.paga_delivery !== "tupunto") return false;
+        return row?.origen_paqueteria ? mode === "receive" : mode === "send";
+    };
+    const selectedCostRows = branchTransferModal.mode ? selectedBranchTransferRows.filter((row: any) => isDeliveryCostApplicable(row, branchTransferModal.mode!)) : [];
 
     const getDashboardBaseParams = () => {
         const from = dateRange[0] ? moment(dateRange[0]).startOf("day").toISOString() : undefined;
@@ -442,6 +450,7 @@ const ShippingTable = ({
             setBranchTransferModal((current) => ({
                 ...current,
                 selectedRowKeys: transferRows.map((row: any) => String(row?._id || row?.key || "")).filter(Boolean),
+                totalDeliveryCost: Number(transferRows.reduce((sum: number, row: any) => sum + (row?.paqueteria && isDeliveryCostApplicable(row, mode) ? Number(row?.paqueteria_pricing_snapshot?.tarifa_ruta || 0) : 0), 0).toFixed(2)),
             }));
 
             if (!transferRows.length) {
@@ -557,8 +566,21 @@ const ShippingTable = ({
             return;
         }
 
-        const totalDeliveryCost = Number(branchTransferModal.totalDeliveryCost || 0);
-        const costPerPackage = selectedRows.length > 0 ? Number((totalDeliveryCost / selectedRows.length).toFixed(2)) : 0;
+        const costRows = selectedRows.filter((row: any) => isDeliveryCostApplicable(row, mode));
+        const totalDeliveryCost = costRows.length ? Number(branchTransferModal.totalDeliveryCost || 0) : 0;
+        const totalCents = Math.round(totalDeliveryCost * 100);
+        const routeWeights = costRows.map((row: any) => Math.max(0, Number(row?.paqueteria_pricing_snapshot?.tarifa_ruta || 0)));
+        const useRouteWeights = costRows.every((row: any) => Boolean(row?.paqueteria)) && routeWeights.reduce((sum: number, value: number) => sum + value, 0) > 0;
+        const weights = useRouteWeights ? routeWeights : costRows.map(() => 1);
+        const weightTotal = weights.reduce((sum: number, value: number) => sum + value, 0);
+        let remainingCents = totalCents;
+        let remainingWeight = weightTotal;
+        const costsById = new Map<string, number>();
+        costRows.forEach((row: any, index: number) => {
+            const allocated = index === costRows.length - 1 ? remainingCents : Math.min(remainingCents, Math.round(remainingWeight > 0 ? remainingCents * weights[index] / remainingWeight : 0));
+            remainingCents -= allocated; remainingWeight -= weights[index];
+            costsById.set(String(row?._id || row?.key || ""), allocated / 100);
+        });
         const nowIso = moment().tz("America/La_Paz").toISOString();
 
         setMarkingBranchTransfer(true);
@@ -566,17 +588,18 @@ const ShippingTable = ({
         try {
             const updates = await Promise.all(
                 selectedRows.map((row: any) => {
+                    const rowCost = isDeliveryCostApplicable(row, mode) ? { costo_delivery: costsById.get(String(row?._id || row?.key || "")) || 0 } : {};
                     const payload =
                         mode === "send"
                             ? {
                                 estado_pedido: "En camino",
-                                costo_delivery: costPerPackage,
+                                ...rowCost,
                                 tipo_de_pago: branchTransferModal.paymentMethod,
                             }
                             : {
                                 estado_pedido: READY_FOR_PICKUP_STATUS,
                                 public_tracking_ready_for_pickup_at: nowIso,
-                                costo_delivery: costPerPackage,
+                                ...rowCost,
                                 tipo_de_pago: branchTransferModal.paymentMethod,
                             };
 
@@ -592,7 +615,7 @@ const ShippingTable = ({
                                     estado_pedido: READY_FOR_PICKUP_STATUS,
                                     public_tracking_ready_for_pickup_at: nowIso,
                                     delivered: false,
-                                    costo_delivery: costPerPackage,
+                                    ...rowCost,
                                 }
                         )
                         : updateShippingAPI(payload, String(row._id));
@@ -612,7 +635,7 @@ const ShippingTable = ({
                         mode,
                         currentSucursalId,
                         branchTransferModal.paymentMethod === "1" ? "qr" : "efectivo",
-                        selectedRows.map((row: any) => String(row?._id || row?.key || "")).sort().join(","),
+                        costRows.map((row: any) => String(row?._id || row?.key || "")).sort().join(","),
                     ].join(":");
 
                     await registerBranchTransferBoxCloseOperationAPI({
@@ -622,7 +645,7 @@ const ShippingTable = ({
                         method: branchTransferModal.paymentMethod === "1" ? "qr" : "efectivo",
                         mode,
                         occurredAt: nowIso,
-                        packageCount: selectedRows.length,
+                        packageCount: costRows.length,
                     });
                 }
 
@@ -643,12 +666,15 @@ const ShippingTable = ({
     };
 
     const toggleBranchTransferRow = (rowKey: string, checked: boolean) => {
-        setBranchTransferModal((current) => ({
-            ...current,
-            selectedRowKeys: checked
+        setBranchTransferModal((current) => {
+            const selectedRowKeys = checked
                 ? Array.from(new Set([...current.selectedRowKeys, rowKey]))
-                : current.selectedRowKeys.filter((key) => key !== rowKey),
-        }));
+                : current.selectedRowKeys.filter((key) => key !== rowKey);
+            const selected = new Set(selectedRowKeys);
+            const courierRows = branchTransferRows.filter((row: any) => selected.has(String(row?._id || row?.key || "")) && row?.paqueteria && current.mode && isDeliveryCostApplicable(row, current.mode));
+            const onlyCourierRows = branchTransferRows.every((row: any) => Boolean(row?.paqueteria));
+            return { ...current, selectedRowKeys, totalDeliveryCost: onlyCourierRows ? Number(courierRows.reduce((sum: number, row: any) => sum + Number(row?.paqueteria_pricing_snapshot?.tarifa_ruta || 0), 0).toFixed(2)) : current.totalDeliveryCost };
+        });
     };
 
     const fetchShippings = async () => {
@@ -1813,14 +1839,15 @@ const ShippingTable = ({
                         </div>
                     </div>
 
-                    <div className="grid gap-3 sm:grid-cols-3">
+                    {selectedBranchTransferRows.some((row: any) => row?.paqueteria && !row?.paqueteria_pricing_snapshot?.paga_delivery) && <Alert type="warning" showIcon message="Hay paquetes anteriores sin responsable de delivery registrado. No se incluirá su costo automáticamente." />}
+                    {selectedCostRows.length > 0 && <><div className="grid gap-3 sm:grid-cols-3">
                         <div className="rounded-2xl border border-slate-200 p-3">
                             <div className="text-xs uppercase tracking-wide text-slate-500">Costo total</div>
                             <div className="mt-1 text-lg font-semibold text-slate-900">Bs. {Number(branchTransferModal.totalDeliveryCost || 0).toFixed(2)}</div>
                         </div>
                         <div className="rounded-2xl border border-slate-200 p-3">
-                            <div className="text-xs uppercase tracking-wide text-slate-500">Costo por paquete</div>
-                            <div className="mt-1 text-lg font-semibold text-slate-900">Bs. {selectedBranchTransferRows.length > 0 ? (Number(branchTransferModal.totalDeliveryCost || 0) / selectedBranchTransferRows.length).toFixed(2) : "0.00"}</div>
+                            <div className="text-xs uppercase tracking-wide text-slate-500">Promedio por paquete</div>
+                            <div className="mt-1 text-lg font-semibold text-slate-900">Bs. {(Number(branchTransferModal.totalDeliveryCost || 0) / selectedCostRows.length).toFixed(2)}</div>
                         </div>
                         <div className="rounded-2xl border border-slate-200 p-3">
                             <div className="text-xs uppercase tracking-wide text-slate-500">Impacto</div>
@@ -1859,7 +1886,7 @@ const ShippingTable = ({
                             <Radio.Button value="2">Efectivo</Radio.Button>
                             <Radio.Button value="1">Transferencia o QR</Radio.Button>
                         </Radio.Group>
-                    </div>
+                    </div></>}
                 </div>
             </Modal>
 

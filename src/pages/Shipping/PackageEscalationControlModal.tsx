@@ -92,7 +92,7 @@ const PackageEscalationControlModal = ({ visible, onClose }: PackageEscalationCo
     () =>
       routes.map((route) => ({
         value: String(route?._id || ""),
-        label: `${String(route?.origen_sucursal?.nombre || "Origen")} -> ${String(route?.destino_sucursal?.nombre || "Destino")}`,
+        label: `${String(route?.origen_tipo === "paqueteria" ? route?.origen_paqueteria?.nombre || "Paquetería" : route?.origen_sucursal?.nombre || "Origen")} -> ${String(route?.destino_tipo === "paqueteria" ? route?.destino_paqueteria?.nombre || "Paquetería" : route?.destino_sucursal?.nombre || "Destino")}`,
       })),
     [routes]
   );
