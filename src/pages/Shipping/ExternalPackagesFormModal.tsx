@@ -387,7 +387,7 @@ const ExternalPackagesFormModal = ({ visible, onClose, onCreated, currentSucursa
   const destinationOptions = useMemo(() => {
     const originId = String(watchedOriginBranchId || "");
     if (!originId) return [];
-    if (courier) return courier.routes.filter((row: any) => (row.origen_tipo === "paqueteria" ? String(courier.company?._id) : getBranchId(row.origen_sucursal)) === originId).map((row: any) => ({ value: row.destino_tipo === "paqueteria" ? String(courier.company?._id) : getBranchId(row.destino_sucursal), label: row.destino_tipo === "paqueteria" ? courier.company?.nombre : row.destino_sucursal?.nombre || "Sucursal" }));
+    if (courier) return courier.routes.filter((row: any) => row.origen_tipo === "paqueteria" && row.destino_tipo !== "paqueteria" && String(courier.company?._id) === originId).map((row: any) => ({ value: getBranchId(row.destino_sucursal), label: row.destino_sucursal?.nombre || "Sucursal" }));
     const pricedOptions = branchPrices
       .filter((row: any) => String(row?.origen_sucursal?._id || row?.origen_sucursal || "") === originId && (row?.destino_tipo !== "paqueteria" || (row?.destino_paqueteria?.activo !== false && row?.destino_paqueteria?.tipo !== "externa")))
       .map((row: any) => ({
@@ -798,11 +798,11 @@ const ExternalPackagesFormModal = ({ visible, onClose, onCreated, currentSucursa
     if (!visible) return;
     if (courier) {
       const choices = new Map<string, string>();
-      courier.routes.forEach((route: any) => { const branch = route.origen_tipo === "paqueteria" ? route.destino_sucursal : route.origen_sucursal; if (branch?._id) choices.set(String(branch._id), branch.nombre); });
+      courier.routes.filter((route: any) => route.origen_tipo === "paqueteria").forEach((route: any) => { const branch = route.destino_sucursal; if (branch?._id) choices.set(String(branch._id), branch.nombre); });
       choices.set(String(courier.company?._id), courier.company?.nombre || "Paquetería");
       setBranchOptions(Array.from(choices, ([value, label]) => ({ value, label })));
       const bytes = new Uint8Array(32); crypto.getRandomValues(bytes); courierImportToken.current = Array.from(bytes, (value) => value.toString(16).padStart(2, "0")).join("");
-      form.setFieldsValue({ numero_paquetes: 1, bulk_esta_pagado: "no", paquetes: buildPackages(1).map((row) => ({ ...row, precio_paquete: getEscalatedPackagePrice(1, row.package_size) })) });
+      form.setFieldsValue({ origen_sucursal_id: String(courier.company?._id || ""), numero_paquetes: 1, bulk_esta_pagado: "no", paquetes: buildPackages(1).map((row) => ({ ...row, precio_paquete: getEscalatedPackagePrice(1, row.package_size) })) });
       return;
     }
     const loadBranches = async () => {
@@ -1193,7 +1193,7 @@ const ExternalPackagesFormModal = ({ visible, onClose, onCreated, currentSucursa
         <div className="grid grid-cols-1 md:grid-cols-[1fr_1fr_auto] gap-3 items-end" data-tour-id="external-delivery-route">
           <Form.Item
             name="origen_sucursal_id"
-            label="Sucursal origen (donde el vendedor dejara el producto)"
+            label={courier ? "Origen" : "Sucursal origen (donde el vendedor dejara el producto)"}
             rules={[{ required: true, message: "Selecciona sucursal origen" }]}
           >
             <Select
@@ -1202,7 +1202,7 @@ const ExternalPackagesFormModal = ({ visible, onClose, onCreated, currentSucursa
               placeholder="Origen"
               showSearch
               optionFilterProp="label"
-              disabled={!courier}
+              disabled
             />
           </Form.Item>
           <Form.Item

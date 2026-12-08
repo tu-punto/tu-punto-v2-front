@@ -25,6 +25,7 @@ import {
 import moment from "moment-timezone";
 import { includesNormalized } from "../../utils/search";
 import "./ShippingTable.css";
+import { sendCourierOrderAPI, receiveCourierOrderAPI } from "../../api/paqueteriaPortal";
 
 const { Option } = Select;
 const EXTERNAL_VENDOR_FILTER = "__EXTERNO__";
@@ -418,6 +419,14 @@ const ShippingTable = ({
         setBranchTransferError("");
 
         try {
+            if (courier) {
+                const companyId = String(courier.company?._id || "");
+                const transferRows = courier.rows.filter((row: any) => !row.anulado && (mode === "send" ? row.estado_pedido === SEND_TO_BRANCH_STATUS && resolveBranchId(row.origen_paqueteria) === companyId : row.estado_pedido === IN_TRANSIT_STATUS && resolveBranchId(row.destino_paqueteria) === companyId) && (!selectedLocation || (row.destino_paqueteria ? courier.company?.nombre : row.destino_sucursal?.nombre || row.sucursal?.nombre || row.lugar_entrega) === selectedLocation) && (!searchCliente || [row.numero_guia, row.comprador, row.telefono_comprador, row.vendedor, row.carnet_vendedor].some((v) => includesNormalized(v, searchCliente))));
+                setBranchTransferRows(transferRows);
+                setBranchTransferModal((current) => ({ ...current, selectedRowKeys: transferRows.map((row: any) => String(row._id)), totalDeliveryCost: 0 }));
+                if (!transferRows.length) setBranchTransferError("No hay paquetes disponibles para esta operación");
+                return;
+            }
             const baseParams = getDashboardBaseParams();
             const tab = mode === "send" ? "para_enviar" : "en_camino";
             const limit = 100;
@@ -552,6 +561,7 @@ const ShippingTable = ({
 
     const closeBranchTransferModal = () => {
         if (markingBranchTransfer) return;
+        if (courier) { setBranchTransferModal({ open: false, mode: null, selectedRowKeys: [], totalDeliveryCost: 0, paymentMethod: "2" }); return; }
         branchTransferFetchRef.current += 1;
         setBranchTransferError("");
         setBranchTransferRows([]);
@@ -567,6 +577,20 @@ const ShippingTable = ({
         const selectedRows = branchTransferRows.filter((row: any) => selectedSet.has(String(row?._id || row?.key || "")));
         if (!selectedRows.length) {
             message.warning("Selecciona al menos un paquete para continuar");
+            return;
+        }
+
+        if (courier) {
+            setMarkingBranchTransfer(true); setBranchTransferError("");
+            try {
+                const results = await Promise.allSettled(selectedRows.map((row: any) => mode === "send" ? sendCourierOrderAPI(String(row._id)) : receiveCourierOrderAPI(String(row._id))));
+                const failed = results.filter((item) => item.status === "rejected").length;
+                const succeeded = results.length - failed;
+                setBranchTransferModal({ open: false, mode: null, selectedRowKeys: [], totalDeliveryCost: 0, paymentMethod: "2" });
+                setBranchTransferRows([]); courier.onReload();
+                if (failed) message.warning(`Se procesaron ${succeeded} paquete(s); ${failed} no se pudieron actualizar. Revisa la lista antes de reintentar.`);
+                else message.success(`Se actualizaron ${succeeded} paquete(s)`);
+            } finally { setMarkingBranchTransfer(false); }
             return;
         }
 
@@ -685,7 +709,7 @@ const ShippingTable = ({
         setLoadingTable(true);
         try {
             if (courier) {
-                const mapped = courier.rows.map((row: any) => ({ ...row, hora_entrega_acordada: row.fecha_pedido, cliente: row.comprador, telefono_cliente: row.telefono_comprador, carnet_cliente: row.carnet_vendedor, lugar_origen: row.origen_paqueteria ? { nombre: courier.company?.nombre } : row.origen_sucursal, lugar_entrega: row.destino_paqueteria ? courier.company?.nombre : row.destino_sucursal?.nombre || row.lugar_entrega }));
+                const mapped = courier.rows.map((row: any) => ({ ...row, hora_entrega_acordada: row.fecha_pedido, cliente: row.comprador, telefono_cliente: row.telefono_comprador, carnet_cliente: row.carnet_vendedor, lugar_origen: row.origen_paqueteria ? { nombre: courier.company?.nombre } : row.origen_sucursal, lugar_entrega: row.destino_paqueteria ? courier.company?.nombre : row.destino_sucursal?.nombre || row.sucursal?.nombre || row.lugar_entrega }));
                 const filtered = mapped.filter((row: any) => (!selectedLocation || row.lugar_entrega === selectedLocation) && (!searchCliente || [row.numero_guia, row.comprador, row.telefono_comprador, row.carnet_vendedor, row.vendedor].some((v) => includesNormalized(v, searchCliente))));
                 const counts = { todos: filtered.length, listo_para_recoger: filtered.filter((r: any) => r.estado_pedido === READY_FOR_PICKUP_STATUS).length, para_enviar: filtered.filter((r: any) => r.estado_pedido === SEND_TO_BRANCH_STATUS).length, en_camino: filtered.filter((r: any) => r.estado_pedido === IN_TRANSIT_STATUS).length, deliverys: 0, entregado: filtered.filter((r: any) => r.estado_pedido === "Entregado").length };
                 const statusMap: Record<string, string> = { "En Espera": READY_FOR_PICKUP_STATUS, para_enviar: SEND_TO_BRANCH_STATUS, en_camino: IN_TRANSIT_STATUS, entregado: "Entregado" };
@@ -861,7 +885,7 @@ const ShippingTable = ({
     }, [selectedStatus, selectedLocation, otherLocation, dateRange, selectedVendedor, externalSellerSearch, searchCliente]);
 
     useEffect(() => {
-        if (!isCourier && branchTransferMode) {
+        if (branchTransferMode) {
             void loadBranchTransferRows(branchTransferMode);
             return;
         }
@@ -876,7 +900,7 @@ const ShippingTable = ({
             mode: null,
             selectedRowKeys: [],
         }));
-    }, [branchTransferMode, selectedLocation, otherLocation, dateRange, selectedVendedor, externalSellerSearch, searchCliente, currentSucursalId, refreshKey]);
+    }, [branchTransferMode, selectedLocation, otherLocation, dateRange, selectedVendedor, externalSellerSearch, searchCliente, currentSucursalId, refreshKey, isCourier ? courier?.rows : undefined]);
 
     const toggleStatus = () => {
         setSelectedStatus(prev => prev === 'entregado' ? 'En Espera' : 'entregado');
@@ -1297,6 +1321,7 @@ const ShippingTable = ({
                     border: 2px solid #eef2f7;
                 }
             `}</style>
+            {isCourier && branchTransferMode && <div className="flex justify-end mb-4"><Button type="primary" loading={branchTransferLoading || markingBranchTransfer} disabled={!branchTransferRows.length} onClick={() => void handleBranchTransfer(branchTransferMode)} style={{ background: branchTransferMode === "send" ? "#f97316" : "#16a34a", borderColor: "transparent" }}>{branchTransferMode === "send" ? "Enviar sucursal" : "Confirmar llegada"} ({branchTransferRows.length})</Button></div>}
             <div className="shipping-filter-panel mb-4 bg-white rounded-xl border border-gray-200 p-3" data-tour-id="shipping-filters">
                 <div className="shipping-filter-grid">
                 {(isAdmin || isOperator) && (
@@ -1858,8 +1883,8 @@ const ShippingTable = ({
                         </div>
                     </div>
 
-                    {selectedBranchTransferRows.some((row: any) => row?.paqueteria && !row?.paqueteria_pricing_snapshot?.paga_delivery) && <Alert type="warning" showIcon message="Hay paquetes anteriores sin responsable de delivery registrado. No se incluirá su costo automáticamente." />}
-                    {selectedCostRows.length > 0 && <><div className="grid gap-3 sm:grid-cols-3">
+                    {!isCourier && selectedBranchTransferRows.some((row: any) => row?.paqueteria && !row?.paqueteria_pricing_snapshot?.paga_delivery) && <Alert type="warning" showIcon message="Hay paquetes anteriores sin responsable de delivery registrado. No se incluirá su costo automáticamente." />}
+                    {!isCourier && selectedCostRows.length > 0 && <><div className="grid gap-3 sm:grid-cols-3">
                         <div className="rounded-2xl border border-slate-200 p-3">
                             <div className="text-xs uppercase tracking-wide text-slate-500">Costo total</div>
                             <div className="mt-1 text-lg font-semibold text-slate-900">Bs. {Number(branchTransferModal.totalDeliveryCost || 0).toFixed(2)}</div>

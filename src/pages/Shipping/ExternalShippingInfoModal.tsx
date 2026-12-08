@@ -1121,6 +1121,7 @@ const ExternalShippingInfoModal = ({
         </Card>
 
         <Card title="Entrega" bordered={false} style={{ marginTop: 16 }}>
+          {courierMode && canEditDelivery && <div style={{ marginBottom: 12 }}>Al marcar entregado se registrará como cobrado por la paquetería el saldo pendiente del comprador, incluida la multa.</div>}
           <Row gutter={16}>
             <Col span={24}>
               <Form.Item name="estado_pedido" label="Estado del pedido" rules={[{ required: true }]}>
