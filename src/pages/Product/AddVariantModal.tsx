@@ -23,10 +23,9 @@ const AddVariantModal = ({ visible, onCancel, group }: any) => {
     useEffect(() => {
         if (!visible || !group?.product) return;
 
-        const sucursal = group.product.sucursales?.find(
-            (branch: any) => String(branch.id_sucursal) === String(sucursalId)
+        const current = (group.product.sucursales || []).flatMap(
+            (branch: any) => branch.combinaciones || []
         );
-        const current = sucursal?.combinaciones || [];
 
         const variantNameMap = new Map<string, string>();
         const subvariantMap = new Map<string, Map<string, string>>();
@@ -136,7 +135,7 @@ const AddVariantModal = ({ visible, onCancel, group }: any) => {
         >
             <div data-tour-id="stock-variant-create-modal">
             <Typography.Paragraph type="secondary" style={{ marginBottom: 16 }}>
-                Si abriste este modal desde una variante, esa combinacion ya viene cargada como base. Si no, el formulario empieza vacio y usa las variantes ya registradas solo como sugerencias.
+                Si abriste este modal desde una variante, esa combinación viene cargada como base. Las variantes de las sucursales disponibles aparecen como sugerencias.
             </Typography.Paragraph>
             <div data-tour-id="stock-variant-create-fields">
                 <VariantInputs

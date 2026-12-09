@@ -12,7 +12,6 @@ import {
   Select,
   Modal,
   Radio,
-  Switch,
   DatePicker,
 } from "antd";
 import { useContext, useEffect, useState } from "react";
@@ -43,7 +42,7 @@ interface OperacionAdicional {
   concepto?: string;
   categoria?: string;
   cliente?: string;
-  metodo: Metodo;
+  metodo?: Metodo;
   monto: number;
   afecta_empresa?: boolean;
   fecha?: string;
@@ -65,7 +64,8 @@ const tipoLabel = (tipo: string) => {
   return "Ingresos (Entradas)";
 };
 
-const metodoLabel = (metodo: string) => (metodo === "qr" ? "QR/Bancario" : "Efectivo");
+const metodoLabel = (metodo?: string) =>
+  metodo === "qr" ? "QR/Bancario" : metodo === "efectivo" ? "Efectivo" : "Pendiente";
 
 const buildOperationSourceKey = (branchId: string, businessDate: string) =>
   `boxclose-${branchId}-${businessDate}-${window.crypto?.randomUUID?.() || `${Date.now()}-${Math.random().toString(36).slice(2, 8)}`}`;
@@ -97,8 +97,10 @@ const BoxCloseForm = ({
   const [admins, setAdmins] = useState<{ _id: string; name: string }[]>([]);
   const [operations, setOperations] = useState<OperacionAdicional[]>([]);
   const [modalVisible, setModalVisible] = useState(false);
+  const [editingOperationIndex, setEditingOperationIndex] = useState<number | null>(null);
   const [operationForm] = Form.useForm();
   const operationAffectsCompany = Form.useWatch("afecta_empresa", operationForm);
+  const operationType = Form.useWatch("tipo", operationForm);
   const { user } = useContext(UserContext) || {};
   const currentSucursalId = localStorage.getItem("sucursalId") || "";
   const currentUserId = user?._id || user?.id;
@@ -120,6 +122,7 @@ const BoxCloseForm = ({
     let cambiosExternos = 0;
 
     for (const operation of ops) {
+      if (!operation.metodo) continue;
       const delta = getOperationSign(operation.tipo) * operation.monto;
 
       if (operation.metodo === "efectivo") deltaEf += delta;
@@ -379,11 +382,12 @@ const BoxCloseForm = ({
   }, [coinTotals, billTotals, Form.useWatch("bancario_real", form), Form.useWatch("bancario_esperado", form)]);
 
   const openOperationModal = () => {
+    setEditingOperationIndex(null);
     operationForm.setFieldsValue({
-      afecta_empresa: true,
-      tipo: "ingreso",
+      afecta_empresa: undefined,
+      tipo: undefined,
       metodo: "efectivo",
-      categoria: getDefaultOperationCategory("ingreso"),
+      categoria: undefined,
       fecha: selectedDate || dayjs(),
       id_sucursal: currentSucursalId || undefined,
       id_vendedor: undefined,
@@ -393,7 +397,21 @@ const BoxCloseForm = ({
 
   const closeOperationModal = () => {
     setModalVisible(false);
+    setEditingOperationIndex(null);
     operationForm.resetFields();
+  };
+
+  const openEditOperationModal = (index: number) => {
+    const operation = operations[index];
+    if (!operation) return;
+
+    setEditingOperationIndex(index);
+    operationForm.setFieldsValue({
+      ...operation,
+      concepto: operation.concepto || operation.descripcion,
+      fecha: operation.fecha ? dayjs(operation.fecha) : selectedDate || dayjs(),
+    });
+    setModalVisible(true);
   };
 
   const handleAddOperation = async () => {
@@ -404,8 +422,10 @@ const BoxCloseForm = ({
         return;
       }
       const businessDate = (selectedDate || dayjs()).format("YYYY-MM-DD");
-      const sourceKey = buildOperationSourceKey(currentSucursalId, businessDate);
+      const existingOperation = editingOperationIndex === null ? undefined : operations[editingOperationIndex];
+      const sourceKey = existingOperation?.source_key || buildOperationSourceKey(currentSucursalId, businessDate);
       const op: OperacionAdicional = {
+        ...existingOperation,
         ...newOp,
         tipo: newOp.tipo || "ingreso",
         categoria: getDefaultOperationCategory(newOp.tipo || "ingreso"),
@@ -429,7 +449,9 @@ const BoxCloseForm = ({
         return;
       }
 
-      const updatedOperations = [...operations, op];
+      const updatedOperations = editingOperationIndex === null
+        ? [...operations, op]
+        : operations.map((item, index) => index === editingOperationIndex ? op : item);
       setOperations(updatedOperations);
 
       // recalcular campos derivados
@@ -567,7 +589,7 @@ const BoxCloseForm = ({
                 dataSource={operations}
                 columns={[
                   { title: "Tipo", dataIndex: "tipo", key: "tipo", render: (v) => tipoLabel(String(v || "")) },
-                  { title: "Método", dataIndex: "metodo", key: "metodo", render: (v) => metodoLabel(String(v || "")) },
+                  { title: "Método", dataIndex: "metodo", key: "metodo", render: (v) => metodoLabel(v) },
                   { title: "Empresa", dataIndex: "afecta_empresa", key: "afecta_empresa", render: (v) => (v === false ? "No" : "Si") },
                   { title: "Categoria", dataIndex: "categoria", key: "categoria", render: (v) => v || "-" },
                   { title: "Descripción", dataIndex: "descripcion", key: "descripcion" },
@@ -576,9 +598,14 @@ const BoxCloseForm = ({
                     title: "Acciones",
                     key: "acciones",
                     render: (_, __, index) => (
+                      <div className="flex gap-2">
+                        <Button size="small" onClick={() => openEditOperationModal(index)}>
+                          Editar
+                        </Button>
                         <Button danger size="small" onClick={() => handleDeleteOperation(index)}>
                           Eliminar
                         </Button>
+                      </div>
                     )
                   }
                 ]}
@@ -589,39 +616,41 @@ const BoxCloseForm = ({
             />
         )}
         <Modal
-            title="Nueva operación"
+            title={editingOperationIndex === null ? "Nueva operación" : "Editar operación"}
             open={modalVisible}
             onOk={handleAddOperation}
             onCancel={closeOperationModal}
         >
           <Form form={operationForm} layout="vertical">
-            <Card size="small" style={{ marginBottom: 16 }}>
-              <Form.Item
-                name="afecta_empresa"
-                label="Afecta al dinero de la empresa"
-                valuePropName="checked"
-                initialValue={true}
-                style={{ marginBottom: 0 }}
-              >
-                <Switch checkedChildren="Si" unCheckedChildren="No" />
-              </Form.Item>
-            </Card>
             <Form.Item name="tipo" label="Tipo" rules={[{ required: true }]}>
               <Radio.Group
                 buttonStyle="solid"
-                className="w-full"
+                className="flex w-full"
                 onChange={(event) => {
-                  operationForm.setFieldValue("categoria", getDefaultOperationCategory(event.target.value));
+                  operationForm.setFieldsValue({ categoria: getDefaultOperationCategory(event.target.value), afecta_empresa: undefined });
                 }}
               >
-                <Radio.Button value="ingreso" style={{ width: "50%", textAlign: "center" }}>
-                  Ingresos (Entradas)
+                <Radio.Button value="ingreso" className="!flex !h-auto min-h-[44px] min-w-0 flex-1 items-center justify-center !whitespace-normal !px-2 !py-1 !text-center !text-xs !leading-tight">
+                  INGRESO (ENTRADA DE DINERO)
                 </Radio.Button>
-                <Radio.Button value="gasto" style={{ width: "50%", textAlign: "center" }}>
-                  Gastos (Salidas)
+                <Radio.Button value="gasto" className="!flex !h-auto min-h-[44px] min-w-0 flex-1 items-center justify-center !whitespace-normal !px-2 !py-1 !text-center !text-xs !leading-tight">
+                  GASTO (SALIDA DE DINERO)
                 </Radio.Button>
               </Radio.Group>
             </Form.Item>
+
+            {operationType && (
+              <Form.Item name="afecta_empresa" label={operationType === "ingreso" ? "¿Es un ingreso propio de la empresa?" : "¿Es un gasto propio de la empresa?"} rules={[{ required: true, message: "Selecciona una opción" }]}>
+                <Radio.Group buttonStyle="solid" className="w-full flex flex-wrap gap-2">
+                  <Radio.Button value={true} className="flex-1 !h-auto !whitespace-normal !text-center">
+                    {operationType === "ingreso" ? "SÍ (COBRO EXTRA, SERVICIO EXTRA)" : "SÍ (COMPRA DE MATERIAL, PAGO DE SERVICIO)"}
+                  </Radio.Button>
+                  <Radio.Button value={false} className="flex-1 !h-auto !whitespace-normal !text-center">
+                    {operationType === "ingreso" ? "NO (DINERO DE OTRA SUCURSAL, COBRO INTERNO NO REGISTRADO, PAGO DE UN VENDEDOR)" : "NO (PAGO DE DELIVERY, ENVÍO A OTRA SUCURSAL, DEPÓSITO AL BANCO, PAGO A UN VENDEDOR)"}
+                  </Radio.Button>
+                </Radio.Group>
+              </Form.Item>
+            )}
 
             <Form.Item name="fecha" label="Fecha" rules={[{ required: true }]}>
               <DatePicker format="DD/MM/YYYY" style={{ width: "100%" }} />

@@ -27,6 +27,7 @@ import dayjs from "dayjs";
 import { registerSellerAPI } from "../../api/seller";
 import { getSucursalsAPI } from "../../api/sucursal";
 import BranchFields from "./components/BranchFields";
+import SellerToolFields from "./components/SellerToolFields";
 import {
   branchesEnableCommissionService,
   branchesEnableSimplePackageService,
@@ -239,8 +240,7 @@ export default function SellerFormModal({
             <Switch checkedChildren="Externo" unCheckedChildren="Vendedor normal" />
           </Form.Item>
           <div className="text-xs text-gray-500 mb-3">Un vendedor externo solo verá los módulos especiales habilitados.</div>
-          <Form.Item name="can_access_seller_dashboard" valuePropName="checked" className="mb-2"><Switch checkedChildren="Mi Dashboard" unCheckedChildren="Sin Dashboard" /></Form.Item>
-          <Form.Item name="can_access_personal_inventory" valuePropName="checked" className="mb-0"><Switch checkedChildren="Mi inventario" unCheckedChildren="Sin inventario personal" /></Form.Item>
+          <SellerToolFields creating />
         </Card>
 
         <Row gutter={16}>

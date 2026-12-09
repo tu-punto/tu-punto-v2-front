@@ -29,11 +29,31 @@ interface ProductTableProps {
     sellersVigentes: any[];
 }
 
+type SortField = "name" | "price" | null;
+type SortDirection = "asc" | "desc" | null;
+type ProductSort = { field: SortField; direction: SortDirection };
+
+const noProductSort: ProductSort = { field: null, direction: null };
+
+const nextProductSort = (current: ProductSort, field: Exclude<SortField, null>): ProductSort => {
+    if (current.field !== field) return { field, direction: "asc" };
+    if (current.direction === "asc") return { field, direction: "desc" };
+    return noProductSort;
+};
+
+const sortLabel = (field: Exclude<SortField, null>, sort: ProductSort) => {
+    if (sort.field !== field || !sort.direction) return field === "name" ? "Nombre ↕" : "Precio ↕";
+    if (field === "name") return sort.direction === "asc" ? "Nombre A-Z" : "Nombre Z-A";
+    return sort.direction === "asc" ? "Precio ↑" : "Precio ↓";
+};
+
 const ProductTable = ({ productsList, groupList, onUpdateProducts, setStockListForConfirmModal, resetSignal, searchText, setSearchText, selectedCategory, setSelectedCategory, selectedSeller, onShowVariantModal, sellersVigentes}: ProductTableProps) => {
     const [incomeDraft, setIncomeDraft] = useState<Record<string, any>>({});
     const [searcher, setSearcher] = useState<any>({});
     const [tableGroup, setTableGroup] = useState<any[]>([]);
     const [updatedProductsList, setUpdatedProductsList] = useState<any[]>([]);
+    const [globalSort, setGlobalSort] = useState<ProductSort>(noProductSort);
+    const [groupSortOverrides, setGroupSortOverrides] = useState<Record<string, ProductSort>>({});
 
     const { user }: any = useContext(UserContext);
     const isSeller = user?.role === 'seller';
@@ -127,9 +147,11 @@ const ProductTable = ({ productsList, groupList, onUpdateProducts, setStockListF
     const openVariantModal = async (product: any, referenceCombination: Record<string, string> | null = null) => {
         const sucursalId = localStorage.getItem("sucursalId") || "";
 
-        let fullProduct = Array.isArray(product?.sucursales)
-            ? product
-            : await fetchFullProductById(product._id);
+        let fullProduct = await fetchFullProductById(product._id);
+
+        if (!fullProduct && Array.isArray(product?.sucursales)) {
+            fullProduct = product;
+        }
 
         if (!fullProduct && sucursalId) {
             fullProduct = reconstructProductFromFlat({
@@ -245,12 +267,13 @@ const ProductTable = ({ productsList, groupList, onUpdateProducts, setStockListF
             if (selectedCategory !== 'all' && product.id_categoria !== selectedCategory) return;
 
             const baseName = product.nombre_producto;
+            const productId = String(product._id?.$oid || product._id || baseName);
 
             if (searchText && !matchesAllSearchWords(`${baseName} ${product.variant || ""}`, searchText)) return;
 
-            if (!groups[baseName]) {
-                groups[baseName] = {
-                    key: baseName,
+            if (!groups[productId]) {
+                groups[productId] = {
+                    key: productId,
                     nombre_producto: baseName,
                     children: [],
                     totalStock: 0,
@@ -259,11 +282,70 @@ const ProductTable = ({ productsList, groupList, onUpdateProducts, setStockListF
                 };
             }
 
-            groups[baseName].children.push(product);
-            groups[baseName].totalStock += product.stock;
+            groups[productId].children.push(product);
+            groups[productId].totalStock += product.stock;
         });
 
         return Object.values(groups);
+    };
+
+    const sortGroupedProducts = (products: any[], sort: ProductSort) => {
+        if (!sort.field || !sort.direction) return products;
+
+        const direction = sort.direction === "asc" ? 1 : -1;
+        const getMinimumPrice = (product: any) => {
+            const prices = (Array.isArray(product.children) ? product.children : [])
+                .map((child: any) => Number(child?.precio))
+                .filter((price: number) => Number.isFinite(price) && price > 0);
+            return prices.length ? Math.min(...prices) : null;
+        };
+
+        const sortedProducts = products.map((product) => ({
+            ...product,
+            children: [...product.children].sort((left: any, right: any) => {
+                const compareName = () => String(left.variant || "").localeCompare(String(right.variant || ""), "es", {
+                    sensitivity: "base", numeric: true
+                });
+                if (sort.field === "name") return direction * compareName();
+                const leftPrice = Number(left.precio);
+                const rightPrice = Number(right.precio);
+                const leftValid = Number.isFinite(leftPrice) && leftPrice > 0;
+                const rightValid = Number.isFinite(rightPrice) && rightPrice > 0;
+                if (!leftValid || !rightValid) return leftValid ? -1 : rightValid ? 1 : compareName();
+                return direction * (leftPrice - rightPrice) || compareName();
+            })
+        }));
+        return sortedProducts.sort((left: any, right: any) => {
+            if (sort.field === "name") {
+                return direction * String(left.nombre_producto || "").localeCompare(String(right.nombre_producto || ""), "es", {
+                    sensitivity: "base"
+                });
+            }
+
+            const leftPrice = getMinimumPrice(left);
+            const rightPrice = getMinimumPrice(right);
+            if (leftPrice === null && rightPrice === null) return 0;
+            if (leftPrice === null) return 1;
+            if (rightPrice === null) return -1;
+            if (leftPrice === rightPrice) {
+                return String(left.nombre_producto || "").localeCompare(String(right.nombre_producto || ""), "es", {
+                    sensitivity: "base"
+                });
+            }
+            return direction * (leftPrice - rightPrice);
+        });
+    };
+
+    const applySortToAll = (field: Exclude<SortField, null>) => {
+        setGlobalSort((current) => nextProductSort(current, field));
+        setGroupSortOverrides({});
+    };
+
+    const applySortToGroup = (groupId: string, field: Exclude<SortField, null>) => {
+        setGroupSortOverrides((current) => {
+            const effectiveSort = current[groupId] || globalSort;
+            return { ...current, [groupId]: nextProductSort(effectiveSort, field) };
+        });
     };
 
 
@@ -472,6 +554,23 @@ const ProductTable = ({ productsList, groupList, onUpdateProducts, setStockListF
     const loading = updatedProductsList.length === 0;
     return (
         <Spin spinning={loading} tip="Cargando productos...">
+            {!isSeller && tableGroup.length > 0 && (
+                <div
+                    className="flex flex-wrap items-center gap-2 rounded-lg border border-slate-200 bg-white px-3 py-2 shadow-sm"
+                    style={{ marginBottom: 16 }}
+                >
+                    <span className="mr-1 text-sm font-semibold text-slate-700">Aplicar a todos:</span>
+                    <Button size="small" onClick={() => applySortToAll("name")}>
+                        {sortLabel("name", globalSort)}
+                    </Button>
+                    <Button size="small" onClick={() => applySortToAll("price")}>
+                        {sortLabel("price", globalSort)}
+                    </Button>
+                    {globalSort.field && (
+                        <span className="text-xs text-slate-500">Cada tabla conserva sus productos y su paginaciÃ³n.</span>
+                    )}
+                </div>
+            )}
             {/*<ProductSearcher applySearcher={changeSearcher} />
             <div style={{ display: 'flex', justifyContent: 'center', gap: 16, flexWrap: 'wrap', marginBottom: 20 }}>
                 <Input
@@ -498,7 +597,8 @@ const ProductTable = ({ productsList, groupList, onUpdateProducts, setStockListF
             {tableGroup
                 .filter(group => group.products && group.products.length > 0)
                 .map((group, i) => {
-                    const groupedProducts = groupProductsByBaseName(group.products);
+                    const groupSort = groupSortOverrides[group.name] || globalSort;
+                    const groupedProducts = sortGroupedProducts(groupProductsByBaseName(group.products), groupSort);
 
                     if (groupedProducts.length === 0) return null;
 
@@ -515,6 +615,15 @@ const ProductTable = ({ productsList, groupList, onUpdateProducts, setStockListF
                                 }} data-testid="stock-group-total">
             {group.products.reduce((sum, p) => sum + (p.stock ?? 0), 0)}
           </span>
+                                <span className="ml-auto flex flex-wrap items-center gap-2" style={{ fontSize: 12, fontWeight: 400 }}>
+                                    <span className="text-slate-500">Ordenar:</span>
+                                    <Button size="small" onClick={() => applySortToGroup(group.name, "name")}>
+                                        {sortLabel("name", groupSort)}
+                                    </Button>
+                                    <Button size="small" onClick={() => applySortToGroup(group.name, "price")}>
+                                        {sortLabel("price", groupSort)}
+                                    </Button>
+                                </span>
                             </h2>
 
                             <div data-testid="stock-group-table">

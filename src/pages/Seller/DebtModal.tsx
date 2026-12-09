@@ -10,13 +10,15 @@ import {
   Radio,
   Card,
   Switch,
+  Alert,
 } from "antd";
 import { PlusOutlined } from "@ant-design/icons";
 import { useEffect, useState } from "react";
 import dayjs from "dayjs";
 
 import { getSucursalsAPI } from "../../api/sucursal";
-import { renewSellerAPI } from "../../api/seller";
+import { getSellerAPI, renewSellerAPI } from "../../api/seller";
+import { getSellerToolsConfig } from "../../api/sellerTools";
 
 import BranchFields from "./components/BranchFields";
 import { ISucursalPago } from "../../models/sellerModels";
@@ -44,11 +46,26 @@ export default function DebtModal({
 }: Props) {
   const [loading, setLoading] = useState(false);
   const [sucursalOptions, setSucursalOptions] = useState<any[]>([]);
+  const [toolCharges, setToolCharges] = useState<{ name: string; amount: number }[]>([]);
   const [form] = Form.useForm();
   const showBranchCommission = Form.useWatch("comision_diferente_por_sucursal", form);
 
   useEffect(() => {
     if (!visible) return;
+
+    setToolCharges([]);
+    Promise.all([getSellerAPI(String(seller._id || seller.key)), getSellerToolsConfig()]).then(([detail, result]) => {
+      const config = result?.config || {};
+      const accepted = Number(config.version || 0) === 0 || Number(detail?.seller_tools_offer_version || 0) === Number(config.version || 0);
+      const tools = [
+        { key: "dashboard", field: "can_access_seller_dashboard", name: "Mi Dashboard" },
+        { key: "inventory", field: "can_access_personal_inventory", name: "Mi inventario" },
+        { key: "alerts", field: "can_access_stock_alerts", name: "Alertas de stock" },
+      ];
+      setToolCharges(accepted ? tools.filter(tool => detail?.[tool.field] === true).map(tool => ({
+        name: tool.name, amount: Number(detail?.seller_tools_prices?.[tool.key] ?? config?.prices?.[tool.key] ?? 0),
+      })) : []);
+    }).catch(() => message.warning("No se pudo cargar el detalle de herramientas para la renovación"));
 
     (async () => {
       const sucursales = await getSucursalsAPI();
@@ -181,6 +198,9 @@ export default function DebtModal({
           }
         }}
       >
+        {toolCharges.length > 0 && <Alert type="info" showIcon style={{ marginBottom: 16 }}
+          message="Herramientas activas por mes"
+          description={`${toolCharges.map(item => `${item.name}: Bs. ${item.amount.toFixed(2)}`).join(" · ")}. Se aplica el descuento de esta renovación.`} />}
         <Form.Item name="isDebt" label="¿Es deuda?">
           <Radio.Group>
             <Radio.Button value={true}>SI</Radio.Button>

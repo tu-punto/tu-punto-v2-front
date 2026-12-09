@@ -11,6 +11,7 @@ const CRITICAL_STOCK_THRESHOLD = 1;
 const ProductTable = ({ data, onSelectProduct, onConditionalPromotionRequest, isMobile = false, farmerDiscountRules = [], farmerBonusStatus = 'loading' }: any) => {
     const { user } = useContext(UserContext) || {};
     const isSeller = normalizeRole(user?.role) === 'seller';
+    const showStockAlerts = isSeller && user?.seller_can_access_stock_alerts === true;
     const isFarmer = normalizeRole(user?.role) === 'farmer';
     const columns = [
         {
@@ -27,14 +28,14 @@ const ProductTable = ({ data, onSelectProduct, onConditionalPromotionRequest, is
                 const stockEnReserva = Math.max(0, Number(record?.stockEnReserva ?? 0));
                 const critical = stock <= CRITICAL_STOCK_THRESHOLD;
                 return (
-                    <span className={isSeller && stock === 0 ? 'text-red-700 font-semibold' : isSeller && critical ? 'text-amber-700 font-semibold' : ''}>
+                    <span className={showStockAlerts && stock === 0 ? 'text-red-700 font-semibold' : showStockAlerts && critical ? 'text-amber-700 font-semibold' : ''}>
                         {stock}
                         {stockEnReserva > 0 && (
                             <Tooltip title="En reserva">
                                 <span style={{ marginLeft: 4, color: '#722ed1', cursor: 'help' }}>+{stockEnReserva}</span>
                             </Tooltip>
                         )}
-                        {isSeller && (stock === 0 ? ' (agotado)' : critical ? ' (crítico)' : '')}
+                        {showStockAlerts && (stock === 0 ? ' (agotado)' : critical ? ' (crítico)' : '')}
                     </span>
                 );
             }
@@ -93,7 +94,7 @@ const ProductTable = ({ data, onSelectProduct, onConditionalPromotionRequest, is
                 pagination={{ pageSize: 10, pageSizeOptions: [] }}
                 scroll={{ x: 'max-content' }}
                 onRow={(record) => ({
-                    className: `text-mobile-sm xl:text-desktop-sm ${isSeller ? (record.stockActual === 0 ? 'bg-red-100 text-red-700' : record.stockActual <= CRITICAL_STOCK_THRESHOLD ? 'bg-amber-100 text-amber-900' : '') : ''}`,
+                    className: `text-mobile-sm xl:text-desktop-sm ${showStockAlerts ? (record.stockActual === 0 ? 'bg-red-100 text-red-700' : record.stockActual <= CRITICAL_STOCK_THRESHOLD ? 'bg-amber-100 text-amber-900' : '') : ''}`,
                     onClick: () => {
                         if (record.stockActual === 0) {
                             message.error(`El producto "${record.producto}" no tiene stock disponible.`);

@@ -901,7 +901,7 @@ export default function SellerTable({
           value={paymentLimit ?? undefined}
           onChange={(event) => setPaymentLimit(event.target.value === "" ? null : Number(event.target.value))}
         />
-        <p className="mt-3 text-gray-500">Los vendedores veran Bs. {Number(paymentLimit || 0) + 20000} como limite visual.</p>
+        <p className="mt-3 text-gray-500">Los vendedores veran Bs. {Number(paymentLimit || 0) + 30000} como limite visual.</p>
       </Modal>
     </>
   );

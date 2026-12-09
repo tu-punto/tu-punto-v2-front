@@ -42,6 +42,8 @@ export const menu = [
     icon: shippingIcon,
     roles: getAllowedRoles("/shipping"),
   },
+  { path: "/paqueteria", label: "Mis paquetes", icon: shippingIcon, roles: getAllowedRoles("/paqueteria") },
+  { path: "/paqueterias", label: "Paqueterías", icon: shippingIcon, roles: getAllowedRoles("/paqueterias") },
   {
     path: "/financeFlux",
     label: "Flujo Financiero",

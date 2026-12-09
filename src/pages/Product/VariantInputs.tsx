@@ -18,7 +18,7 @@ const VariantInputs = ({
     const [subvariantPriceInputs, setSubvariantPriceInputs] = useState<(number | null)[]>([]);
     const [selectedSubvariants, setSelectedSubvariants] = useState<(string | null)[]>([]);
     const [bulkPrice, setBulkPrice] = useState<number | null>(null);
-    const [showBulkPriceTools, setShowBulkPriceTools] = useState(false);
+    const [bulkStock, setBulkStock] = useState<number | null>(null);
 
     useEffect(() => {
         if (!startEmpty || resetKey === undefined) return;
@@ -36,7 +36,7 @@ const VariantInputs = ({
         setSubvariantPriceInputs(nextVariants.map(() => null));
         setSelectedSubvariants(nextVariants.map(() => null));
         setBulkPrice(null);
-        setShowBulkPriceTools(false);
+        setBulkStock(null);
         setCombinations([]);
     }, [prefillCombination, resetKey, setCombinations, startEmpty]);
 
@@ -244,6 +244,14 @@ const VariantInputs = ({
         setBulkPrice(null);
     };
 
+    const applyBulkStock = () => {
+        if (bulkStock === null || bulkStock < 0 || !Number.isInteger(bulkStock)) return;
+        setCombinations((previous: any[]) => previous.map((combo: any) =>
+            combo.disabled ? combo : { ...combo, stock: bulkStock }
+        ));
+        setBulkStock(null);
+    };
+
     const updateSubvariantPriceInput = (index: number, value: number | null) => {
         const updated = [...subvariantPriceInputs];
         updated[index] = value;
@@ -315,14 +323,7 @@ const VariantInputs = ({
         {
             dataIndex: 'price',
             key: 'price',
-            title: (
-                <span
-                    style={{ cursor: 'pointer', userSelect: 'none' }}
-                    onClick={() => setShowBulkPriceTools((current) => !current)}
-                >
-                    Precio
-                </span>
-            ),
+            title: 'Precio',
             render: (_: any, record: any) => (
                 <InputNumber
                     min={0}
@@ -488,34 +489,45 @@ const VariantInputs = ({
             <div style={{ marginTop: 24 }}>
                 <Typography.Title level={5}>Combinaciones</Typography.Title>
 
-                {editableCombinations.length > 0 && showBulkPriceTools && (
+                {editableCombinations.length > 0 && (
                     <div
                         style={{
                             marginBottom: 16,
                             padding: 16,
                             borderRadius: 12,
-                            border: '1px solid #e8e8e8',
-                            background: 'linear-gradient(180deg, #fcfcfc 0%, #f7f7f7 100%)'
+                            border: '1px solid #e8e8e8'
                         }}
                     >
                         <Space direction="vertical" size={12} style={{ width: '100%' }}>
                             <div>
-                                <Typography.Text strong>Precio masivo</Typography.Text>
+                                <Typography.Text strong>Aplicar valores a todas</Typography.Text>
                                 <br />
                                 <Typography.Text type="secondary">
-                                    Aplica el mismo precio a las {editableCombinations.length} combinaciones nuevas sin interrumpir la edicion.
+                                    Aplica stock o precio a las {editableCombinations.length} combinaciones editables. Puedes ajustar cada fila después.
                                 </Typography.Text>
                             </div>
 
                             <Space wrap size={[8, 8]}>
                                 <InputNumber
                                     min={0}
+                                    precision={0}
+                                    value={bulkStock}
+                                    onChange={(value) => setBulkStock(value ?? null)}
+                                    placeholder="Stock para todas"
+                                    aria-label="Stock para todas las combinaciones"
+                                />
+                                <Button onClick={applyBulkStock} disabled={bulkStock === null}>
+                                    Aplicar stock
+                                </Button>
+                                <InputNumber
+                                    min={0}
                                     value={bulkPrice}
                                     onChange={(value) => setBulkPrice(value ?? null)}
                                     placeholder="Precio para todas"
+                                    aria-label="Precio para todas las combinaciones"
                                 />
                                 <Button type="primary" onClick={applyBulkPrice} disabled={bulkPrice === null}>
-                                    Aplicar a todas
+                                    Aplicar precio
                                 </Button>
                                 <Button onClick={() => setBulkPrice(null)} disabled={bulkPrice === null}>
                                     Limpiar

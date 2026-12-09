@@ -22,6 +22,7 @@ import {
 } from "./shippingQrLabel";
 import { DownloadOutlined, InboxOutlined, UploadOutlined } from "@ant-design/icons";
 import PhoneCountryInput from "../../components/PhoneCountryInput";
+import { createCourierOrderAPI } from "../../api/paqueteriaPortal";
 import {
   downloadExternalPackagesTemplate,
   parseExternalPackagesFile,
@@ -33,6 +34,7 @@ interface ExternalPackagesFormModalProps {
   onClose: () => void;
   onCreated: () => void;
   currentSucursal?: { _id?: string; nombre?: string } | null;
+  courier?: { company: any; routes: any[]; onImport: () => void };
 }
 
 const MIN_PACKAGES = 1;
@@ -141,7 +143,7 @@ const buildSuggestionLabel = (contact: ExternalContactSuggestion) => (
   </div>
 );
 
-const ExternalPackagesFormModal = ({ visible, onClose, onCreated, currentSucursal }: ExternalPackagesFormModalProps) => {
+const ExternalPackagesFormModal = ({ visible, onClose, onCreated, currentSucursal, courier }: ExternalPackagesFormModalProps) => {
   const [form] = Form.useForm();
   const screens = Grid.useBreakpoint();
   const isMobile = !screens.md;
@@ -158,6 +160,9 @@ const ExternalPackagesFormModal = ({ visible, onClose, onCreated, currentSucursa
   const [importedRowsCount, setImportedRowsCount] = useState(0);
   const [importingFile, setImportingFile] = useState(false);
   const suggestionRequestIds = useRef<Record<string, number>>({});
+  const courierImportToken = useRef("");
+  const [courierProcessed, setCourierProcessed] = useState(0);
+  const [courierAttempted, setCourierAttempted] = useState(false);
 
   const packageRows = useMemo(() => Array.from({ length: packageCount }, (_, i) => i), [packageCount]);
   const watchedPackages = Form.useWatch("paquetes", form) || [];
@@ -200,6 +205,9 @@ const ExternalPackagesFormModal = ({ visible, onClose, onCreated, currentSucursa
   ).trim();
 
   const getEscalatedPackagePrice = (position = packageCount, packageSize = "estandar", routeId = "") => {
+    if (courier) return Number(packageSize === "grande" ? courier.company?.tarifa_grande ?? courier.company?.tarifa_fija ?? 0 : courier.company?.tarifa_pequena ?? courier.company?.tarifa_fija ?? 0);
+    const courierRoute = branchPrices.find((row: any) => String(row?._id || "") === String(routeId) && row?.destino_tipo === "paqueteria");
+    if (courierRoute) return Number(packageSize === "grande" ? courierRoute?.destino_paqueteria?.tarifa_grande ?? courierRoute?.destino_paqueteria?.tarifa_fija ?? 0 : courierRoute?.destino_paqueteria?.tarifa_pequena ?? courierRoute?.destino_paqueteria?.tarifa_fija ?? 0);
     const config = escalationConfigs.find(
       (row: any) => String(row?.route?._id || row?.route || "") === String(routeId) && row?.service_origin === "external"
     );
@@ -248,6 +256,7 @@ const ExternalPackagesFormModal = ({ visible, onClose, onCreated, currentSucursa
   const getDeliveryRoutePrice = (originId?: string, destinationId?: string, spaces = 1, escalationSpaces = spaces) => {
     if (String(originId || "") === String(destinationId || "")) return 0;
     const routeId = getRouteId(originId, destinationId);
+    if (branchPrices.some((row: any) => String(row?._id || "") === routeId && row?.destino_tipo === "paqueteria")) return 0;
     const config = escalationConfigs.find(
       (row: any) =>
         row?.service_origin === "delivery" &&
@@ -296,6 +305,11 @@ const ExternalPackagesFormModal = ({ visible, onClose, onCreated, currentSucursa
   };
 
   const recalculateRowsByDeliverySpaces = (sourceRows: any[], count = packageCount) => {
+    if (courier) return buildPackages(count, sourceRows).map((row) => {
+      const price = getEscalatedPackagePrice(count, row.package_size);
+      const seller = row.esta_pagado === "si" ? price : row.esta_pagado === "mixto" ? Math.min(Number(row.monto_paga_vendedor || 0), price) : 0;
+      return { ...row, precio_paquete: price, precio_entre_sucursal: 0, monto_paga_vendedor: seller, monto_paga_comprador: roundCurrency(price - seller) };
+    });
     const originId = String(
       form.getFieldValue("origen_sucursal_id") || watchedOriginBranchId || currentSucursalId || ""
     );
@@ -351,7 +365,7 @@ const ExternalPackagesFormModal = ({ visible, onClose, onCreated, currentSucursa
     const map = new Map<string, number>();
     branchPrices.forEach((row: any) => {
       const originId = String(row?.origen_sucursal?._id || row?.origen_sucursal || "");
-      const destinationId = String(row?.destino_sucursal?._id || row?.destino_sucursal || "");
+      const destinationId = String(row?.destino_tipo === "paqueteria" ? row?.destino_paqueteria?._id || row?.destino_paqueteria || "" : row?.destino_sucursal?._id || row?.destino_sucursal || "");
       if (!originId || !destinationId) return;
       map.set(`${originId}::${destinationId}`, Number(row?.precio || 0));
     });
@@ -360,30 +374,32 @@ const ExternalPackagesFormModal = ({ visible, onClose, onCreated, currentSucursa
 
   const routeIdMap = useMemo(() => {
     const map = new Map<string, string>();
+    if (courier) { courier.routes.forEach((row: any) => { const origin = row.origen_tipo === "paqueteria" ? String(courier.company?._id) : getBranchId(row.origen_sucursal); const destination = row.destino_tipo === "paqueteria" ? String(courier.company?._id) : getBranchId(row.destino_sucursal); map.set(`${origin}::${destination}`, String(row._id)); }); return map; }
     branchPrices.forEach((row: any) => {
       const originId = String(row?.origen_sucursal?._id || row?.origen_sucursal || "");
-      const destinationId = String(row?.destino_sucursal?._id || row?.destino_sucursal || "");
+      const destinationId = String(row?.destino_tipo === "paqueteria" ? row?.destino_paqueteria?._id || row?.destino_paqueteria || "" : row?.destino_sucursal?._id || row?.destino_sucursal || "");
       if (!originId || !destinationId) return;
       map.set(`${originId}::${destinationId}`, String(row?._id || ""));
     });
     return map;
-  }, [branchPrices]);
+  }, [branchPrices, courier?.routes, courier?.company]);
 
   const destinationOptions = useMemo(() => {
     const originId = String(watchedOriginBranchId || "");
     if (!originId) return [];
+    if (courier) return courier.routes.filter((row: any) => row.origen_tipo === "paqueteria" && row.destino_tipo !== "paqueteria" && String(courier.company?._id) === originId).map((row: any) => ({ value: getBranchId(row.destino_sucursal), label: row.destino_sucursal?.nombre || "Sucursal" }));
     const pricedOptions = branchPrices
-      .filter((row: any) => String(row?.origen_sucursal?._id || row?.origen_sucursal || "") === originId)
+      .filter((row: any) => String(row?.origen_sucursal?._id || row?.origen_sucursal || "") === originId && (row?.destino_tipo !== "paqueteria" || (row?.destino_paqueteria?.activo !== false && row?.destino_paqueteria?.tipo !== "externa")))
       .map((row: any) => ({
-        value: String(row?.destino_sucursal?._id || row?.destino_sucursal || ""),
-        label: String(row?.destino_sucursal?.nombre || "Sucursal destino"),
+        value: String(row?.destino_tipo === "paqueteria" ? row?.destino_paqueteria?._id || "" : row?.destino_sucursal?._id || row?.destino_sucursal || ""),
+        label: row?.destino_tipo === "paqueteria" ? `${row?.destino_paqueteria?.nombre || "Paquetería"} (paquetería)` : String(row?.destino_sucursal?.nombre || "Sucursal destino"),
       }))
       .filter((option) => option.value);
 
     const options = new Map<string, { value: string; label: string }>();
     pricedOptions.forEach((option) => options.set(String(option.value), option));
     return Array.from(options.values());
-  }, [branchPrices, watchedOriginBranchId]);
+  }, [branchPrices, watchedOriginBranchId, courier?.routes, courier?.company]);
 
   const getBranchRoutePrice = (originId?: string, destinationId?: string) =>
     String(originId || "") === String(destinationId || "")
@@ -393,6 +409,7 @@ const ExternalPackagesFormModal = ({ visible, onClose, onCreated, currentSucursa
     String(routeIdMap.get(`${originId || ""}::${destinationId || ""}`) || "");
 
   const searchContactSuggestions = async (key: string, field: SuggestionField, value: string) => {
+    if (courier) return;
     const query = String(value || "").trim();
     if (query.length < 2) {
       setSuggestionOptions((current) => ({ ...current, [key]: [] }));
@@ -581,7 +598,7 @@ const ExternalPackagesFormModal = ({ visible, onClose, onCreated, currentSucursa
   };
 
   const handlePackageCountChange = (value: number | null) => {
-    const nextCount = Math.max(MIN_PACKAGES, Number(value || MIN_PACKAGES));
+    const nextCount = courier ? Math.min(500, Math.max(MIN_PACKAGES, Math.floor(Number(value || MIN_PACKAGES)))) : Math.max(MIN_PACKAGES, Number(value || MIN_PACKAGES));
     const currentRows = form.getFieldValue("paquetes") || [];
     form.setFieldsValue({
       numero_paquetes: nextCount,
@@ -592,6 +609,8 @@ const ExternalPackagesFormModal = ({ visible, onClose, onCreated, currentSucursa
 
   const resetModal = () => {
     setPackageCount(MIN_PACKAGES);
+    setCourierProcessed(0);
+    setCourierAttempted(false);
     form.resetFields();
     setImportedFileName("");
     setImportedRowsCount(0);
@@ -777,6 +796,15 @@ const ExternalPackagesFormModal = ({ visible, onClose, onCreated, currentSucursa
 
   useEffect(() => {
     if (!visible) return;
+    if (courier) {
+      const choices = new Map<string, string>();
+      courier.routes.filter((route: any) => route.origen_tipo === "paqueteria").forEach((route: any) => { const branch = route.destino_sucursal; if (branch?._id) choices.set(String(branch._id), branch.nombre); });
+      choices.set(String(courier.company?._id), courier.company?.nombre || "Paquetería");
+      setBranchOptions(Array.from(choices, ([value, label]) => ({ value, label })));
+      const bytes = new Uint8Array(32); crypto.getRandomValues(bytes); courierImportToken.current = Array.from(bytes, (value) => value.toString(16).padStart(2, "0")).join("");
+      form.setFieldsValue({ origen_sucursal_id: String(courier.company?._id || ""), numero_paquetes: 1, bulk_esta_pagado: "no", paquetes: buildPackages(1).map((row) => ({ ...row, precio_paquete: getEscalatedPackagePrice(1, row.package_size) })) });
+      return;
+    }
     const loadBranches = async () => {
       setLoadingBranches(true);
       try {
@@ -820,7 +848,7 @@ const ExternalPackagesFormModal = ({ visible, onClose, onCreated, currentSucursa
         precio_paquete: getEscalatedPackagePrice(MIN_PACKAGES, row.package_size),
       })),
     });
-  }, [currentSucursalId, form, visible]);
+  }, [currentSucursalId, form, visible, courier?.routes, courier?.company]);
 
   useEffect(() => {
     if (!visible || !watchedOriginBranchId) return;
@@ -842,6 +870,23 @@ const ExternalPackagesFormModal = ({ visible, onClose, onCreated, currentSucursa
   }, [destinationOptions, escalationConfigs, escalationRanges, form, packageCount, visible, watchedDestinationBranchId, watchedOriginBranchId, routePriceMap]);
 
   const onFinish = async (values: any) => {
+    if (courier) {
+      const origin = String(values.origen_sucursal_id || "");
+      const rows = buildPackages(packageCount, values.paquetes || []);
+      for (const [index, row] of rows.entries()) {
+        if (!getRouteId(origin, row.destino_sucursal_id)) { message.error(`Paquete ${index + 1}: selecciona una ruta habilitada`); return; }
+        const price = getEscalatedPackagePrice(1, row.package_size);
+        if (row.esta_pagado === "mixto" && !(Number(row.monto_paga_vendedor) > 0 && Number(row.monto_paga_vendedor) < price)) { message.error(`Paquete ${index + 1}: revisa el monto mixto`); return; }
+      }
+      setLoading(true);
+      setCourierAttempted(true);
+      try {
+        for (const [index, row] of rows.entries()) { await createCourierOrderAPI({ ...row, ruta_id: getRouteId(origin, row.destino_sucursal_id), carnet_vendedor: values.carnet_vendedor, vendedor: values.vendedor, telefono_vendedor: values.telefono_vendedor, importacion_token: courierImportToken.current, importacion_fila: index + 1, importacion_total: rows.length }); setCourierProcessed(index + 1); }
+        message.success(`${rows.length} paquete(s) registrado(s)`); resetModal(); onCreated();
+      } catch (error: any) { message.error(`No se completó el registro. Reintenta sin cerrar el formulario: ${error?.response?.data?.msg || "revisa la conexión"}`); }
+      finally { setLoading(false); }
+      return;
+    }
     const originBranchId = currentSucursalId;
     if (!originBranchId) {
       message.error("No se pudo identificar la sucursal origen");
@@ -1061,8 +1106,8 @@ const ExternalPackagesFormModal = ({ visible, onClose, onCreated, currentSucursa
       title="Registrar Entregas Externas"
       open={visible}
       onCancel={() => {
-        resetModal();
-        onClose();
+        if (courier && courierAttempted) { Modal.confirm({ title: "El registro podría estar incompleto", content: "Algunos paquetes podrían haberse registrado incluso si falló la conexión. Si cierras y vuelves a crearlos, podrían duplicarse. Es más seguro reintentar aquí.", okText: "Cerrar de todos modos", cancelText: "Seguir y reintentar", onOk: () => { resetModal(); onClose(); } }); return; }
+        resetModal(); onClose();
       }}
       footer={null}
       width={1320}
@@ -1070,8 +1115,8 @@ const ExternalPackagesFormModal = ({ visible, onClose, onCreated, currentSucursa
       destroyOnClose
     >
       <div data-tour-id="shipping-external-delivery-modal">
-      <Form form={form} layout="vertical" onFinish={onFinish}>
-        <Collapse
+      <Form form={form} layout="vertical" onFinish={onFinish} disabled={Boolean(courier && courierAttempted)}>
+        {!courier && <Collapse
           style={{ marginBottom: 16 }}
           ghost
           defaultActiveKey={[]}
@@ -1082,7 +1127,9 @@ const ExternalPackagesFormModal = ({ visible, onClose, onCreated, currentSucursa
               children: importPanel
             }
           ]}
-        />
+        />}
+        {courier && <Button style={{ marginBottom: 16 }} onClick={courier.onImport}>Importar desde Excel</Button>}
+        {courier && courierAttempted && <div role="status" style={{ marginBottom: 16 }}>Se confirmaron {courierProcessed} de {packageCount} paquetes. Si se interrumpe, reintenta sin cerrar para completar el registro sin duplicarlos.</div>}
 
         <div className="grid grid-cols-1 md:grid-cols-2 gap-3" data-tour-id="external-delivery-seller">
           <Form.Item
@@ -1122,11 +1169,11 @@ const ExternalPackagesFormModal = ({ visible, onClose, onCreated, currentSucursa
             label="Número de paquetes"
             rules={[{ required: true, message: "Debe indicar la cantidad de paquetes" }]}
           >
-            <InputNumber min={MIN_PACKAGES} style={{ width: "100%" }} onChange={handlePackageCountChange} />
+            <InputNumber min={MIN_PACKAGES} max={courier ? 500 : undefined} precision={courier ? 0 : undefined} style={{ width: "100%" }} onChange={handlePackageCountChange} />
           </Form.Item>
         </div>
 
-        <div className="grid grid-cols-1 md:grid-cols-2 gap-3" data-tour-id="external-delivery-seller-payment">
+        {!courier && <div className="grid grid-cols-1 md:grid-cols-2 gap-3" data-tour-id="external-delivery-seller-payment">
           <Form.Item
             name="metodo_pago"
             label="Pago del vendedor"
@@ -1141,12 +1188,12 @@ const ExternalPackagesFormModal = ({ visible, onClose, onCreated, currentSucursa
               ]}
             />
           </Form.Item>
-        </div>
+        </div>}
 
         <div className="grid grid-cols-1 md:grid-cols-[1fr_1fr_auto] gap-3 items-end" data-tour-id="external-delivery-route">
           <Form.Item
             name="origen_sucursal_id"
-            label="Sucursal origen (donde el vendedor dejara el producto)"
+            label={courier ? "Origen" : "Sucursal origen (donde el vendedor dejara el producto)"}
             rules={[{ required: true, message: "Selecciona sucursal origen" }]}
           >
             <Select
@@ -1206,9 +1253,9 @@ const ExternalPackagesFormModal = ({ visible, onClose, onCreated, currentSucursa
                 <th style={{ border: "1px solid #d9d9d9", padding: 8 }}>Descripcion del paquete</th>
                 <th style={{ border: "1px solid #d9d9d9", padding: 8 }}>Celular</th>
                 <th style={{ border: "1px solid #d9d9d9", padding: 8 }}>Sucursal destino</th>
-                <th style={{ border: "1px solid #d9d9d9", padding: 8 }}>Precio entre sucursal</th>
+                {!courier && <th style={{ border: "1px solid #d9d9d9", padding: 8 }}>Precio entre sucursal</th>}
                 <th style={{ border: "1px solid #d9d9d9", padding: 8 }}>Tamano</th>
-                <th style={{ border: "1px solid #d9d9d9", padding: 8 }}>Espacios delivery</th>
+                {!courier && <th style={{ border: "1px solid #d9d9d9", padding: 8 }}>Espacios delivery</th>}
                 <th style={{ border: "1px solid #d9d9d9", padding: 8 }}>Precio paquete</th>
                 <th style={{ border: "1px solid #d9d9d9", padding: 8 }}>Estado pago</th>
               </tr>
@@ -1290,15 +1337,16 @@ const ExternalPackagesFormModal = ({ visible, onClose, onCreated, currentSucursa
                           />
                         </Form.Item>
                       </td>
-                      <td style={{ border: "1px solid #d9d9d9", padding: 6 }}>
+                      {!courier && <td style={{ border: "1px solid #d9d9d9", padding: 6 }}>
                         <Form.Item name={["paquetes", rowIndex, "precio_entre_sucursal"]} style={{ marginBottom: 0 }}>
                           <InputNumber prefix="Bs." min={0} style={{ width: "100%" }} readOnly />
                         </Form.Item>
-                      </td>
+                      </td>}
                       <td style={{ border: "1px solid #d9d9d9", padding: 6 }}>
                         <Form.Item name={["paquetes", rowIndex, "package_size"]} initialValue="estandar" style={{ marginBottom: 0 }}>
                           <Select
-                            disabled
+                            disabled={!courier}
+                            onChange={(value) => { if (courier) { const rows = buildPackages(packageCount, form.getFieldValue("paquetes") || []).map((row, index) => index === rowIndex ? { ...row, package_size: value } : row); setCalculatedPackageRows(recalculateRowsByDeliverySpaces(rows, packageCount)); } }}
                             options={[
                               { label: "Estandar", value: "estandar" },
                               { label: "Grande", value: "grande" },
@@ -1306,7 +1354,7 @@ const ExternalPackagesFormModal = ({ visible, onClose, onCreated, currentSucursa
                           />
                         </Form.Item>
                       </td>
-                      <td style={{ border: "1px solid #d9d9d9", padding: 6 }}>
+                      {!courier && <td style={{ border: "1px solid #d9d9d9", padding: 6 }}>
                         <Form.Item name={["paquetes", rowIndex, "delivery_spaces"]} initialValue={1} style={{ marginBottom: 0 }}>
                           <InputNumber
                             min={1}
@@ -1325,7 +1373,7 @@ const ExternalPackagesFormModal = ({ visible, onClose, onCreated, currentSucursa
                             }}
                           />
                         </Form.Item>
-                      </td>
+                      </td>}
                       <td style={{ border: "1px solid #d9d9d9", padding: 6 }}>
                         <Form.Item
                           name={["paquetes", rowIndex, "precio_paquete"]}
@@ -1356,7 +1404,7 @@ const ExternalPackagesFormModal = ({ visible, onClose, onCreated, currentSucursa
                     </tr>
                     {isMixedRow && (
                       <tr>
-                        <td colSpan={9} style={{ border: "1px solid #d9d9d9", padding: 8, background: "#fafafa" }}>
+                        <td colSpan={courier ? 7 : 9} style={{ border: "1px solid #d9d9d9", padding: 8, background: "#fafafa" }}>
                           <div className="grid grid-cols-1 md:grid-cols-2 gap-3">
                             <Form.Item
                               label="Paga vendedor"
@@ -1400,7 +1448,7 @@ const ExternalPackagesFormModal = ({ visible, onClose, onCreated, currentSucursa
 
         <Card size="small" style={{ marginTop: 16, background: "#fafafa" }} title="Totales">
           <div className="grid grid-cols-1 md:grid-cols-4 gap-3">
-            <div><strong>Delivery:</strong> Bs. {totalsSummary.delivery.toFixed(2)}</div>
+            {!courier && <div><strong>Delivery:</strong> Bs. {totalsSummary.delivery.toFixed(2)}</div>}
             <div><strong>Monto total:</strong> Bs. {totalsSummary.total.toFixed(2)}</div>
             <div><strong>Deuda vendedor:</strong> Bs. {totalsSummary.sellerDebt.toFixed(2)}</div>
             <div><strong>Deuda comprador:</strong> Bs. {totalsSummary.buyerDebt.toFixed(2)}</div>
@@ -1410,13 +1458,13 @@ const ExternalPackagesFormModal = ({ visible, onClose, onCreated, currentSucursa
         <div style={{ display: "flex", justifyContent: "flex-end", gap: 8, marginTop: 16 }}>
           <Button
             onClick={() => {
-              resetModal();
-              onClose();
+              if (courier && courierAttempted) return;
+              resetModal(); onClose();
             }}
           >
             Cancelar
           </Button>
-          <Button type="primary" htmlType="submit" loading={loading} data-tour-id="external-delivery-submit">
+          <Button type="primary" htmlType="submit" disabled={false} loading={loading} data-tour-id="external-delivery-submit">
             Guardar
           </Button>
         </div>

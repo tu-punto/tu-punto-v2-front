@@ -9,12 +9,14 @@ import { getLandingLeadsAPI } from "../../api/landingLeads";
 import DeclineResponsesModal from "./DeclineResponsesModal";
 import { UserContext } from "../../context/userContext";
 import { isSuperadminUser } from "../../utils/role";
+import SellerToolsConfigModal from "./components/SellerToolsConfigModal";
 
 export const Seller: React.FC<{ isFactura: boolean }> = ({
   isFactura = false,
 }) => {
   const { user } = useContext(UserContext) || {};
   const [isModalVisible, setIsModalVisible] = useState(false);
+  const [toolsConfigOpen, setToolsConfigOpen] = useState(false);
   const [refreshKey, setRefreshKey] = useState<number>(0);
   const [autoRenewing, setAutoRenewing] = useState(false);
   const [leadModalOpen, setLeadModalOpen] = useState(false);
@@ -152,6 +154,9 @@ export const Seller: React.FC<{ isFactura: boolean }> = ({
 
         <div className="seller-page-actions flex gap-2">
           {isSuperadminUser(user) && (
+            <Button onClick={() => setToolsConfigOpen(true)}>Configurar herramientas</Button>
+          )}
+          {isSuperadminUser(user) && (
             <Button onClick={() => window.dispatchEvent(new Event("tp-open-payment-limit"))} className="text-mobile-sm xl:text-desktop-sm">
               Configurar limite de pagos
             </Button>
@@ -204,6 +209,7 @@ export const Seller: React.FC<{ isFactura: boolean }> = ({
         onFinish={onFinish}
         onSuccess={handleSuccess}
       />
+      <SellerToolsConfigModal open={toolsConfigOpen} onClose={() => setToolsConfigOpen(false)} />
       <LandingLeadsModal
         open={leadModalOpen}
         onClose={() => setLeadModalOpen(false)}

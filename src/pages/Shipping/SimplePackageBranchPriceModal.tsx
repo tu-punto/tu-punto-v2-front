@@ -1,7 +1,8 @@
-import { Button, Empty, Modal, Select, Space, Spin, Typography, message } from "antd";
+import { Button, Empty, Modal, Select, Space, Spin, Tag, Typography, message } from "antd";
 import { useEffect, useMemo, useState } from "react";
 import { getSimplePackageBranchPricesAPI, upsertSimplePackageBranchPriceAPI } from "../../api/simplePackage";
 import { getSucursalsAPI } from "../../api/sucursal";
+import { getPaqueteriasAPI } from "../../api/paqueterias";
 
 interface SimplePackageBranchPriceModalProps {
   visible: boolean;
@@ -12,18 +13,22 @@ const SimplePackageBranchPriceModal = ({ visible, onClose }: SimplePackageBranch
   const [loading, setLoading] = useState(false);
   const [saving, setSaving] = useState(false);
   const [branches, setBranches] = useState<any[]>([]);
+  const [couriers, setCouriers] = useState<any[]>([]);
   const [rows, setRows] = useState<any[]>([]);
   const [newOriginId, setNewOriginId] = useState("");
-  const [newDestinationId, setNewDestinationId] = useState("");
+  const [newOriginType, setNewOriginType] = useState<"sucursal" | "paqueteria">("sucursal");
+  const [newDestination, setNewDestination] = useState("");
 
   const loadData = async () => {
     setLoading(true);
     try {
-      const [branchResponse, pricesResponse] = await Promise.all([
+      const [branchResponse, pricesResponse, courierResponse] = await Promise.all([
         getSucursalsAPI(),
         getSimplePackageBranchPricesAPI(),
+        getPaqueteriasAPI(),
       ]);
       setBranches(Array.isArray(branchResponse) ? branchResponse : []);
+      setCouriers(Array.isArray(courierResponse?.data) ? courierResponse.data : []);
       const nextRows = Array.isArray(pricesResponse?.rows) ? pricesResponse.rows : [];
       setRows(nextRows);
     } catch (error) {
@@ -41,33 +46,53 @@ const SimplePackageBranchPriceModal = ({ visible, onClose }: SimplePackageBranch
 
   const addOriginOptions = useMemo(
     () =>
-      branches.map((branch: any) => ({
+      (newOriginType === "sucursal" ? branches : couriers.filter((courier: any) => courier?.activo !== false && courier?.tipo !== "externa")).map((branch: any) => ({
         value: String(branch?._id || ""),
         label: String(branch?.nombre || "Sucursal"),
       })),
-    [branches]
+    [branches, couriers, newOriginType]
   );
 
   const addDestinationOptions = useMemo(() => {
     if (!newOriginId) return [];
     const usedDestinations = new Set(
       rows
-        .filter((row: any) => String(row?.origen_sucursal?._id || row?.origen_sucursal || "") === String(newOriginId))
-        .map((row: any) => String(row?.destino_sucursal?._id || row?.destino_sucursal || ""))
+        .filter((row: any) => String(row?.origen_tipo === "paqueteria" ? row?.origen_paqueteria?._id || row?.origen_paqueteria || "" : row?.origen_sucursal?._id || row?.origen_sucursal || "") === String(newOriginId))
+        .map((row: any) => {
+          const isCourier = row?.destino_tipo === "paqueteria";
+          const id = isCourier
+            ? row?.destino_paqueteria?._id || row?.destino_paqueteria
+            : row?.destino_sucursal?._id || row?.destino_sucursal;
+          return `${isCourier ? "paqueteria" : "sucursal"}:${String(id || "")}`;
+        })
     );
 
-    return branches
+    const branchOptions = branches
       .filter((branch: any) => {
         const branchId = String(branch?._id || "");
-        return branchId && !usedDestinations.has(branchId);
+        return branchId && !usedDestinations.has(`sucursal:${branchId}`);
       })
       .map((branch: any) => ({
-        value: String(branch?._id || ""),
+        value: `sucursal:${String(branch?._id || "")}`,
         label: String(branch?.nombre || "Sucursal"),
       }));
-  }, [branches, newOriginId, rows]);
+    const courierOptions = (newOriginType === "paqueteria" ? [] : couriers)
+      .filter((courier: any) => {
+        const courierId = String(courier?._id || "");
+        return courier?.activo !== false && courier?.tipo !== "externa" && courierId && !usedDestinations.has(`paqueteria:${courierId}`);
+      })
+      .map((courier: any) => ({
+        value: `paqueteria:${String(courier?._id || "")}`,
+        label: String(courier?.nombre || "Paquetería"),
+      }));
 
-  const handleUpsert = async (payload: { originBranchId: string; destinationBranchId: string }) => {
+    return [
+      ...(branchOptions.length ? [{ label: "Sucursales", options: branchOptions }] : []),
+      ...(courierOptions.length ? [{ label: "Paqueterías", options: courierOptions }] : []),
+    ];
+  }, [branches, couriers, newOriginId, newOriginType, rows]);
+
+  const handleUpsert = async (payload: { originBranchId: string; originType: "sucursal" | "paqueteria"; destinationId: string; destinationType: "sucursal" | "paqueteria" }) => {
     setSaving(true);
     try {
       const response = await upsertSimplePackageBranchPriceAPI(payload);
@@ -99,12 +124,13 @@ const SimplePackageBranchPriceModal = ({ visible, onClose }: SimplePackageBranch
         <Space direction="vertical" size={16} style={{ width: "100%" }}>
           <div style={{ border: "1px solid #e5e7eb", borderRadius: 14, padding: 16 }}>
             <Typography.Text strong>Nueva ruta</Typography.Text>
+            <Select className="mt-3" value={newOriginType} onChange={(value) => { setNewOriginType(value); setNewOriginId(""); setNewDestination(""); }} options={[{ value: "sucursal", label: "Origen: sucursal Tu Punto" }, { value: "paqueteria", label: "Origen: paquetería" }]} />
             <div className="grid grid-cols-1 md:grid-cols-[1fr_32px_1fr_auto] gap-3 items-end mt-3">
               <Select
                 value={newOriginId || undefined}
                 onChange={(value) => {
                   setNewOriginId(String(value || ""));
-                  setNewDestinationId("");
+                  setNewDestination("");
                 }}
                 options={addOriginOptions}
                 placeholder="Sucursal origen"
@@ -113,10 +139,10 @@ const SimplePackageBranchPriceModal = ({ visible, onClose }: SimplePackageBranch
               />
               <div style={{ textAlign: "center", fontSize: 22, color: "#6b7280" }}>→</div>
               <Select
-                value={newDestinationId || undefined}
-                onChange={(value) => setNewDestinationId(String(value || ""))}
+                value={newDestination || undefined}
+                onChange={(value) => setNewDestination(String(value || ""))}
                 options={addDestinationOptions}
-                placeholder="Sucursal destino"
+                placeholder="Destino"
                 disabled={!newOriginId}
                 showSearch
                 optionFilterProp="label"
@@ -124,14 +150,18 @@ const SimplePackageBranchPriceModal = ({ visible, onClose }: SimplePackageBranch
               <Button
                 type="primary"
                 loading={saving}
-                disabled={!newOriginId || !newDestinationId}
+                disabled={!newOriginId || !newDestination}
                 onClick={async () => {
+                  const [destinationType, destinationId] = newDestination.split(":");
+                  if (destinationType !== "sucursal" && destinationType !== "paqueteria") return;
                   const ok = await handleUpsert({
                     originBranchId: newOriginId,
-                    destinationBranchId: newDestinationId,
+                    originType: newOriginType,
+                    destinationId,
+                    destinationType,
                   });
                   if (ok) {
-                    setNewDestinationId("");
+                    setNewDestination("");
                   }
                 }}
               >
@@ -160,9 +190,12 @@ const SimplePackageBranchPriceModal = ({ visible, onClose }: SimplePackageBranch
                       background: "#fff",
                     }}
                   >
-                    <div style={{ fontWeight: 600 }}>{row?.origen_sucursal?.nombre || "Origen"}</div>
+                    <div style={{ fontWeight: 600 }}>{row?.origen_tipo === "paqueteria" ? row?.origen_paqueteria?.nombre || "Paquetería" : row?.origen_sucursal?.nombre || "Origen"}</div>
                     <div style={{ textAlign: "center", fontSize: 22, color: "#6b7280" }}>→</div>
-                    <div style={{ fontWeight: 600 }}>{row?.destino_sucursal?.nombre || "Destino"}</div>
+                    <div style={{ fontWeight: 600, display: "flex", alignItems: "center", gap: 8 }}>
+                      <span>{row?.destino_tipo === "paqueteria" ? row?.destino_paqueteria?.nombre || "Paquetería" : row?.destino_sucursal?.nombre || "Destino"}</span>
+                      {row?.destino_tipo === "paqueteria" && <Tag color="blue">Paquetería</Tag>}
+                    </div>
                   </div>
                 );
               })}
