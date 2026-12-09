@@ -214,7 +214,7 @@ const SimplePackageManagerModal = ({ visible, onClose, onChanged }: SimplePackag
   const totals = useMemo(() => calculateSimplePackageTotals(rows), [rows]);
   const createTotals = useMemo(() => calculateSimplePackageTotals(createRows), [createRows]);
   const selectedSeller = sellerRows.find((seller) => String(seller._id) === String(selectedSellerId));
-  const canCreateWithoutPrinting = isSuperadminUser(user);
+  const canCreateWithoutPrinting = isMobile || isSuperadminUser(user);
   const normalizedRole = normalizeRole(user?.role);
   const canEditDebtFields =
     normalizedRole === "admin" || normalizedRole === "operator" || isSuperadminUser(user);
@@ -1774,7 +1774,7 @@ const SimplePackageManagerModal = ({ visible, onClose, onChanged }: SimplePackag
                   </div>
                   <Space wrap>
                     <Button
-                      disabled={savingGeneralPayment || !unlockedRows.length}
+                      disabled // Temporalmente deshabilitado; reactivar cuando se permita marcar como no pagado.
                       type={!generalPaymentMethod ? "primary" : "default"}
                       onClick={() => applyGeneralPaymentMethod("")}
                     >
