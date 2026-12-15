@@ -958,14 +958,7 @@ const SimplePackageManagerModal = ({ visible, onClose, onChanged }: SimplePackag
     const optimisticRows = rows.map((row) =>
       isQrPrintedRow(row) || isDeliveryEditLockedAfterFiveDays(row)
         ? row
-        : applyPackagePatch(
-            row,
-            {
-              esta_pagado: "no",
-              metodo_pago: method,
-            },
-            sellerConfig
-          )
+        : { ...row, esta_pagado: "no", metodo_pago: method }
     );
 
     setRows(optimisticRows);
