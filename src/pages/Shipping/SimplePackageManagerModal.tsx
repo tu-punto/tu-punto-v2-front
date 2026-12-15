@@ -834,7 +834,9 @@ const SimplePackageManagerModal = ({ visible, onClose, onChanged }: SimplePackag
     const pricingConfig = affectsDeliveryPricing ? sellerConfig : undefined;
     const patchedRows = rows.map((row) =>
       String(row._id) === String(rowId)
-        ? applyPackagePatch(
+        ? !affectsDeliveryPricing && (patch.deuda_comprador !== undefined || patch.amortizacion_vendedor !== undefined)
+          ? applySimpleDebtPairPatch(row, patch as { amortizacion_vendedor?: number; deuda_comprador?: number })
+          : applyPackagePatch(
             row,
             {
               ...patch,
