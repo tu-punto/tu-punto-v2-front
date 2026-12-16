@@ -487,6 +487,10 @@ const BoxCloseForm = ({
   };
 
   const handleSubmit = async (values: any) => {
+    if (operations.some((operation) => operation.metodo !== "efectivo" && operation.metodo !== "qr")) {
+      message.error("Selecciona el método de pago de todas las acciones adicionales antes de cerrar la caja.");
+      return;
+    }
     try {
       const { coins, bills, ...boxCloseValues } = values;
 
@@ -562,7 +566,7 @@ const BoxCloseForm = ({
       onSuccess();
     } catch (error) {
       console.error("Error saving reconciliation:", error);
-      message.error("Error al intentar registrar el cierre de caja.");
+      message.error((error as { error?: string })?.error || "Error al intentar registrar el cierre de caja.");
     }
   };
   const coinDenominations = {
