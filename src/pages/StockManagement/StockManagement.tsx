@@ -22,6 +22,7 @@ import VariantQRBatchModal from "./VariantQRBatchModal.tsx";
 import InventoryQRModal from "./InventoryQRModal.tsx";
 import StockQRInfoModal from "./StockQRInfoModal.tsx";
 import SellerWithdrawalRequestModal from "./SellerWithdrawalRequestModal.tsx";
+import LinkProductsModal from "./LinkProductsModal";
 import StockWithdrawalRequestsPanel from "./StockWithdrawalRequestsPanel.tsx";
 import { normalizeRole } from "../../utils/role";
 import { TagOutlined } from "@ant-design/icons";
@@ -62,6 +63,7 @@ const StockManagement = () => {
     const [isInventoryQRModalVisible, setIsInventoryQRModalVisible] = useState(false);
     const [isStockQRInfoModalVisible, setIsStockQRInfoModalVisible] = useState(false);
     const [isWithdrawalRequestModalVisible, setIsWithdrawalRequestModalVisible] = useState(false);
+    const [isLinkProductsVisible, setIsLinkProductsVisible] = useState(false);
     const [withdrawalProducts, setWithdrawalProducts] = useState<any[]>([]);
     const [isWithdrawalRequestsListVisible, setIsWithdrawalRequestsListVisible] = useState(false);
     const [pendingWithdrawalCount, setPendingWithdrawalCount] = useState(0);
@@ -557,9 +559,12 @@ const StockManagement = () => {
                         <Button onClick={() => navigate("/inventory-audit")} icon={<img src={historyIcon} alt="Auditoria" className="w-4 h-4" />}>
                             Auditoria
                         </Button>
+                        <Button onClick={() => setIsLinkProductsVisible(true)}>Vincular productos</Button>
                     </div>
                 )}
             </div>
+
+            <LinkProductsModal open={isLinkProductsVisible} onClose={() => setIsLinkProductsVisible(false)} onSuccess={() => void fetchInventoryPage(true)} />
 
             {isSeller ? (
                 <h2 style={{ fontSize: "1.5rem", textAlign: "center", marginBottom: 24, fontWeight: 600 }}>
