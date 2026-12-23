@@ -130,23 +130,26 @@ export const applyPackagePatch = (
         : row.package_size;
   const currentPackagePrice = Number(row?.precio_paquete || 0);
   const currentUnitPrice = Number(row?.precio_paquete_unitario || 0);
+  const sizeChanged = nextSize !== row.package_size;
   const hasConfigSmallPrice = config?.precio_paquete !== undefined && config?.precio_paquete !== null;
   const hasConfigLargePrice =
     config?.precio_paquete_grande !== undefined &&
     config?.precio_paquete_grande !== null;
-  const unitPrice = hasConfigSmallPrice
+  const unitPrice = !sizeChanged && nextSize === "estandar"
+    ? currentPackagePrice
+    : sizeChanged && hasConfigSmallPrice
     ? Number(config?.precio_paquete)
     : currentUnitPrice || (nextSize === "estandar" ? currentPackagePrice : 0);
-  const largeUnitPrice = hasConfigLargePrice
+  const largeUnitPrice = sizeChanged && hasConfigLargePrice
     ? Number(config?.precio_paquete_grande)
-    : nextSize === "grande" && currentPackagePrice > unitPrice
+    : nextSize === "grande" && !sizeChanged
       ? currentPackagePrice
       : undefined;
   const amortizacion = Number(
-    patch.amortizacion_vendedor ?? config?.amortizacion ?? (row?.amortizacion_vendedor || 0)
+    patch.amortizacion_vendedor ?? row?.amortizacion_vendedor ?? config?.amortizacion ?? 0
   );
   const saldoPorPaquete = Number(
-    patch.saldo_por_paquete ?? config?.saldo_por_paquete ?? (row?.saldo_por_paquete || 0)
+    patch.saldo_por_paquete ?? row?.saldo_por_paquete ?? config?.saldo_por_paquete ?? 0
   );
   const branchRoutePrice = Number(patch.precio_entre_sucursal ?? (row?.precio_entre_sucursal || 0));
   const deliverySpaces = Math.max(1, Number(patch.delivery_spaces ?? row?.delivery_spaces ?? 1));
@@ -170,8 +173,11 @@ export const applyPackagePatch = (
     ...patch,
     package_size: nextSize,
     ...pricing,
+    ...(!sizeChanged && row?.precio_paquete_unitario != null
+      ? { precio_paquete_unitario: row.precio_paquete_unitario }
+      : {}),
     esta_pagado: paid,
-    metodo_pago: metodoPago === "qr" ? "qr" : "efectivo",
-    saldo_cobrar: paid === "si" ? 0 : pricing.deuda_comprador,
+    metodo_pago: metodoPago === "qr" ? "qr" : metodoPago === "efectivo" ? "efectivo" : "",
+    saldo_cobrar: paid === "si" ? 0 : roundCurrency(pricing.deuda_comprador + pricing.saldo_por_paquete),
   };
 };
