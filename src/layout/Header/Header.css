@@ -62,10 +62,27 @@
 }
 
 .tp-brand-card--mobile {
-  width: calc(100% - 8px);
+  flex: 1 1 0;
+  min-width: 0;
   min-height: 44px;
   border-radius: 12px;
   padding: 6px 10px;
+}
+
+.tp-header-qr.ant-btn {
+  flex-shrink: 0;
+  width: 40px;
+  height: 40px;
+  border-radius: 12px;
+  border: 1px solid rgba(255,255,255,0.22);
+  background: rgba(255,255,255,0.08);
+  color: #eaf5ff;
+  font-size: 18px;
+}
+
+@media (max-width: 380px) {
+  .tp-brand-card__logo--xs, .tp-branch-pill--xs .tp-branch-pill__label { display: none; }
+  .tp-brand-card--mobile { padding-inline: 6px; }
 }
 
 .tp-brand-card__logo {
@@ -161,6 +178,7 @@
 
 .tp-menu-btn {
   width: 48px;
+  flex-shrink: 0;
   height: 48px;
   border-radius: 12px;
   border: 1.5px solid rgba(215, 235, 255, 0.92);

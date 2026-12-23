@@ -220,6 +220,9 @@ const ShippingInfoModal = ({ visible, onClose, shipping, onSave, sucursals = [],
         return origenBranchId || paymentBranchId;
     }, [tipoDestino, destinoSucursalId, paymentBranchId, origenBranchId]);
     const isSimplePackageOrder = Boolean(shipping?.simple_package_order || shipping?.simple_package_source_id);
+    const simpleSellerId = shipping?.productos_temporales?.[0]?.id_vendedor || shipping?.venta?.[0]?.id_vendedor;
+    const simpleSeller: any = sellers.find((seller: any) => String(seller._id) === String(simpleSellerId));
+    const simpleSellerName = shipping?.vendedor || [simpleSeller?.nombre, simpleSeller?.apellido].filter(Boolean).join(" ") || "Sin vendedor";
     const simplePackagePrice = useMemo(() => Number(shipping?.precio_paquete ?? 0), [shipping]);
     const simplePackageSaldo = useMemo(() => Number(shipping?.saldo_por_paquete ?? 0), [shipping]);
     const simplePackageShippingPrice = useMemo(
@@ -1031,6 +1034,27 @@ const ShippingInfoModal = ({ visible, onClose, shipping, onSave, sucursals = [],
                         </Col>
                     </Row>
                 </Card>
+                {isSimplePackageOrder && (
+                    <Card title="Información del Vendedor" bordered={false} style={{ marginTop: 16 }}>
+                        <Row gutter={16}>
+                            <Col xs={24} sm={8}>
+                                <Form.Item label="Nombre">
+                                    <Input value={simpleSellerName} readOnly />
+                                </Form.Item>
+                            </Col>
+                            <Col xs={12} sm={8}>
+                                <Form.Item label="Celular">
+                                    <Input value={shipping?.telefono_vendedor || simpleSeller?.telefono || "-"} readOnly />
+                                </Form.Item>
+                            </Col>
+                            <Col xs={12} sm={8}>
+                                <Form.Item label="Carnet">
+                                    <Input value={shipping?.carnet_vendedor || "-"} readOnly />
+                                </Form.Item>
+                            </Col>
+                        </Row>
+                    </Card>
+                )}
                 {isSimplePackageOrder && (
                     <Card title="Detalle del Servicio" bordered={false} style={{ marginTop: 16 }}>
                         <Row gutter={16}>

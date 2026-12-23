@@ -1738,8 +1738,20 @@ const ShippingTable = ({
                                     <strong>{record.lugar_entrega || "-"}</strong>
                                     <span>Celular</span>
                                     <strong>{record.telefono_cliente || "-"}</strong>
-                                    <span>Carnet</span>
-                                    <strong>{record.carnet_cliente || "-"}</strong>
+                                    <span>Vendedor</span>
+                                    <strong>{(() => {
+                                        if (record.vendedor) return record.vendedor;
+                                        if (record.is_external) return "Externo";
+                                        const names = new Set<string>();
+                                        [...(record.venta || []), ...(record.productos_temporales || [])].forEach((item: any) => {
+                                            const embedded = item.vendedor && typeof item.vendedor === "object" ? item.vendedor : null;
+                                            const id = embedded?._id || item.id_vendedor || item.vendedor;
+                                            const seller = embedded || vendedores.find((v: any) => String(v._id) === String(id));
+                                            const name = [seller?.nombre, seller?.apellido].filter(Boolean).join(" ");
+                                            if (name) names.add(name);
+                                        });
+                                        return Array.from(names).join(", ") || "Sin vendedor";
+                                    })()}</strong>
                                 </div>
                             </button>{courier && <div className="flex flex-wrap gap-2 py-2">{courier.renderActions(record)}</div>}</div>
                         );

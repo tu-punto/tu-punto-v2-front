@@ -3,9 +3,27 @@ import logoImg from "../../../public/logo-no-letter-dark-bg.png";
 import { useBranchHeaderInfo } from "../../hooks/useBranchHeaderInfo";
 import NotificationBell from "../../components/NotificationBell";
 import TourQuickMenu from "../../components/TourQuickMenu";
+import { useContext, useEffect, useState } from "react";
+import { Button } from "antd";
+import { QrcodeOutlined } from "@ant-design/icons";
+import { UserContext } from "../../context/userContext";
+import { getSucursalsBasicAPI } from "../../api/sucursal";
+import StockQRInfoModal from "../../pages/StockManagement/StockQRInfoModal";
 
 const HeaderXS = ({ toggleSidebar }: { toggleSidebar: () => void }) => {
   const { sucursalNombre, sucursalImagenHeader, pillLabel } = useBranchHeaderInfo();
+  const { user } = useContext(UserContext) || {};
+  const [qrOpen, setQrOpen] = useState(false);
+  const [sellerBranch, setSellerBranch] = useState<any>(null);
+  useEffect(() => {
+    if (!qrOpen || user?.role !== "seller") return;
+    let active = true;
+    getSucursalsBasicAPI().then((branches) => {
+      if (active) setSellerBranch(Array.isArray(branches) ? branches[0] : null);
+    }).catch(() => { if (active) setSellerBranch(null); });
+    return () => { active = false; };
+  }, [qrOpen, user?.role]);
+  const branchId = user?.role === "seller" ? sellerBranch?._id : localStorage.getItem("sucursalId");
 
   const cardStyle = sucursalImagenHeader
     ? {
@@ -32,9 +50,17 @@ const HeaderXS = ({ toggleSidebar }: { toggleSidebar: () => void }) => {
       </div>
 
       <div style={{ marginLeft: "auto", display: "flex", alignItems: "center", gap: 8 }}>
+        <Button type="text" aria-label="Información QR" title="Información QR" className="tp-header-qr" icon={<QrcodeOutlined />} onClick={() => setQrOpen(true)} />
         <TourQuickMenu compact />
         <NotificationBell compact />
       </div>
+      <StockQRInfoModal
+        open={qrOpen}
+        onClose={() => setQrOpen(false)}
+        sucursalId={branchId || undefined}
+        sucursalLabel={user?.role === "seller" ? sellerBranch?.nombre : sucursalNombre}
+        canUseProduct={(item) => user?.role !== "farmer" || (user?.vendedores_autorizados || []).some((seller: any) => String(seller?._id || seller) === String(item?.id_vendedor || item?.sellerId || ""))}
+      />
     </div>
   );
 };
