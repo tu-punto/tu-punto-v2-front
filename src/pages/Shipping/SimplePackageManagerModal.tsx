@@ -736,7 +736,7 @@ const SimplePackageManagerModal = ({ visible, onClose, onChanged }: SimplePackag
       setCreateSellerConfig({
         precio_paquete: shouldUseEscalation ? Number(nextRanges[0]?.small_price ?? 0) : fixedPackagePrice,
         precio_paquete_grande: shouldUseEscalation ? Number(nextRanges[0]?.large_price ?? 0) : fixedPackagePrice * 2,
-        amortizacion: Number(sellerResponse?.amortizacion ?? 0),
+        amortizacion: 0,
         saldo_por_paquete: 0,
       });
       setCreateOriginId(nextOriginId);
@@ -754,7 +754,7 @@ const SimplePackageManagerModal = ({ visible, onClose, onChanged }: SimplePackag
           const nextConfig = {
             precio_paquete: smallPrice,
             precio_paquete_grande: largePrice,
-            amortizacion: Math.min(Number(sellerResponse?.amortizacion || 0), smallPrice),
+            amortizacion: 0,
             saldo_por_paquete: 0,
           };
           return createDraftRow(index, nextConfig, previousRow);
@@ -1115,8 +1115,7 @@ const SimplePackageManagerModal = ({ visible, onClose, onChanged }: SimplePackag
         package_size: getPackageSizeBySpaces(spaces, getRouteId(createOriginId, destinationId)),
         delivery_spaces: spaces,
         saldo_por_paquete: Number(row.saldo_por_paquete || 0),
-        precio_entre_sucursal: Number(row.precio_entre_sucursal || 0),
-        precio_paquete: Number(row.precio_paquete || 0),
+        amortizacion_vendedor: Number(row.amortizacion_vendedor || 0),
       };
     });
 
@@ -1478,6 +1477,9 @@ const SimplePackageManagerModal = ({ visible, onClose, onChanged }: SimplePackag
               <Space wrap>
                 {!creating ? (
                   <>
+                    {canEditDebtFields && (
+                      <Button onClick={() => setCreating(true)}>Crear paquetes</Button>
+                    )}
                     <Button
                       type="primary"
                       onClick={() => handleCreateCurrentRows()}
@@ -1516,7 +1518,12 @@ const SimplePackageManagerModal = ({ visible, onClose, onChanged }: SimplePackag
                       <Select
                         style={{ width: "100%", marginTop: 8 }}
                         value={createSellerId || undefined}
-                        onChange={(value) => setCreateSellerId(String(value || ""))}
+                        onChange={(value) => {
+                          setCreateRows([createDraftRow(0, { precio_paquete: 0, precio_paquete_grande: 0, amortizacion: 0, saldo_por_paquete: 0 })]);
+                          setCreatePackageCount(MIN_PACKAGES);
+                          setCreateGeneralDescription("");
+                          setCreateSellerId(String(value || ""));
+                        }}
                         options={createSellerOptions.map((seller: any) => ({
                           value: String(seller._id),
                           label: formatSellerDisplayName(seller),
@@ -1661,15 +1668,7 @@ const SimplePackageManagerModal = ({ visible, onClose, onChanged }: SimplePackag
                               />
                             </td>
                             <td style={tableCellStyle}>
-                              <InputNumber
-                                min={0}
-                                style={{ width: "100%" }}
-                                addonBefore="Bs."
-                                value={Number(row.precio_entre_sucursal || 0)}
-                                onChange={(value) =>
-                                  updateCreateRow(index, { precio_entre_sucursal: Math.max(0, Number(value || 0)) })
-                                }
-                              />
+                              <Input value={`Bs. ${Number(row.precio_entre_sucursal || 0).toFixed(2)}`} readOnly />
                             </td>
                             <td style={tableCellStyle}>
                               <Input value={`Bs. ${Number(row.precio_paquete || 0).toFixed(2)}`} readOnly />
@@ -1678,7 +1677,7 @@ const SimplePackageManagerModal = ({ visible, onClose, onChanged }: SimplePackag
                               <Input value={`Bs. ${Number(row.precio_total || 0).toFixed(2)}`} readOnly />
                             </td>
                             <td style={tableCellStyle}>
-                              <Input value={`Bs. ${Number(row.amortizacion_vendedor || 0).toFixed(2)}`} readOnly />
+                              <InputNumber min={0} max={Number(row.precio_total || 0)} style={{ width: "100%" }} addonBefore="Bs." value={Number(row.amortizacion_vendedor || 0)} onChange={(value) => updateCreateRow(index, { amortizacion_vendedor: Math.max(0, Number(value || 0)) })} />
                             </td>
                             <td style={tableCellStyle}>
                               <Input value={`Bs. ${Number(row.deuda_comprador || 0).toFixed(2)}`} readOnly />

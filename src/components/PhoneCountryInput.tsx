@@ -1,6 +1,6 @@
 import { Input, Select } from "antd";
 import ReactCountryFlag from "react-country-flag";
-import { useMemo, type CSSProperties } from "react";
+import { useEffect, useMemo, useState, type CSSProperties } from "react";
 
 import { COUNTRY_CODES } from "../constants/countryCodes";
 
@@ -37,21 +37,27 @@ const parsePhoneValue = (value?: string) => {
 
 const PhoneCountryInput = ({ value, onChange, placeholder = "Celular", disabled, style, compact = false }: PhoneCountryInputProps) => {
   const parsed = useMemo(() => parsePhoneValue(value), [value]);
+  const [emptyCode, setEmptyCode] = useState(DEFAULT_CODE);
+
+  useEffect(() => {
+    if (value) setEmptyCode(parsed.code);
+  }, [value, parsed.code]);
 
   const handleCodeChange = (nextCode: string) => {
     const safeCode = String(nextCode || DEFAULT_CODE).trim() || DEFAULT_CODE;
+    setEmptyCode(safeCode);
     onChange?.(parsed.number ? `${safeCode}${parsed.number}` : "");
   };
 
   const handleNumberChange = (nextNumber: string) => {
     const digits = String(nextNumber || "").replace(/\D/g, "");
-    onChange?.(digits ? `${parsed.code}${digits}` : "");
+    onChange?.(digits ? `${value ? parsed.code : emptyCode}${digits}` : "");
   };
 
   return (
     <div style={{ display: "flex", gap: compact ? 4 : 8, width: "100%", minWidth: 0, ...style }}>
       <Select
-        value={parsed.code}
+        value={value ? parsed.code : emptyCode}
         disabled={disabled}
         style={{ width: compact ? 42 : 110, flexShrink: 0 }}
         suffixIcon={compact ? null : undefined}
