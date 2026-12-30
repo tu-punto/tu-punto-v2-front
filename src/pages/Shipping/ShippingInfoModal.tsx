@@ -1,5 +1,7 @@
 import TempProductModal from './TempProductModal';
-import { useEffect, useState, useMemo } from 'react';
+import { useContext, useEffect, useState, useMemo } from 'react';
+import { UserContext } from '../../context/userContext';
+import { normalizeRole } from '../../utils/role';
 import {
     Modal, Card, Button, Form, Input, DatePicker, Row, Col, TimePicker,
     Radio, Select, InputNumber, message, Switch
@@ -92,6 +94,8 @@ const resolveBranchName = (branches: any[], value: any, fallback = ""): string =
 };
 
 const ShippingInfoModal = ({ visible, onClose, shipping, onSave, sucursals = [], isAdmin }: any) => {
+    const { user }: any = useContext(UserContext);
+    const isSeller = normalizeRole(user?.role) === 'seller';
     const [internalForm] = Form.useForm();
     const [products, setProducts, handleValueChange] = useEditableTable([]);
     const [originalProducts, setOriginalProducts] = useState<any[]>([]);
@@ -1351,7 +1355,7 @@ const ShippingInfoModal = ({ visible, onClose, shipping, onSave, sucursals = [],
                                     <Radio.Button value="si">Sí</Radio.Button>
                                     <Radio.Button value="no">No</Radio.Button>
                                     <Radio.Button value="adelanto">Pago Adelanto</Radio.Button>
-                                    <Radio.Button value="adelanto_tu_punto">Adelanto a Tu Punto</Radio.Button>
+                                    {!isSeller && <Radio.Button value="adelanto_tu_punto">Adelanto a Tu Punto</Radio.Button>}
                                 </Radio.Group>
                             </Form.Item>
                         </Col>

@@ -3,6 +3,7 @@ import { roles } from "./roles";
 const { ADMIN, OPERATOR, SELLER, FARMER, PAQUETERIA } = roles;
 
 export const routeRoleMap: Record<string, string[]> = {
+  "/integrations": [SELLER],
   "/product": [ADMIN],
   "/seller": [ADMIN],
   "/sales": [ADMIN, OPERATOR, FARMER],

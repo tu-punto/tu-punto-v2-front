@@ -17,6 +17,7 @@ import paperNoteIcon from "../assets/paperNoteIcon.svg";
 import { getAllowedRoles } from "./accessControl";
 
 export const menu = [
+  { path: "/integrations", label: "Integraciones", icon: servicesIcon, roles: getAllowedRoles("/integrations") },
   {
     path: "/seller-dashboard",
     label: "Mi Dashboard",

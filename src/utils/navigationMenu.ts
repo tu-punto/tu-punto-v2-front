@@ -9,6 +9,7 @@ export const getVisibleMenuItems = (user: any) => {
   return menu.filter(
     (item) =>
       item.roles.includes(role) &&
+      (item.path !== "/integrations" || canSellerAccessNormalScreens(user)) &&
       !item.hiddenInMenuForRoles?.includes(role) &&
       (item.path !== "/sales" || canSellerAccessSales(user)) &&
       (item.path !== "/stock" || canSellerAccessInventory(user)) &&

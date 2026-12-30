@@ -1,4 +1,5 @@
 import { Navigate } from "react-router-dom";
+import IntegrationsPage from "../pages/Integrations/IntegrationsPage";
 import { useContext } from "react";
 import AppLayout from "../layout/AppLayout";
 import RoleGuard from "./RoleGuard";
@@ -159,6 +160,7 @@ const protectedRoutes = [
     path: "/",
     element: <AppLayout />,
     children: [
+      { path: "/integrations", element: guard("/integrations", <SellerNormalRoute><IntegrationsPage /></SellerNormalRoute>) },
       {
         index: true,
         element: <Navigate to="/login-admin" replace />,

@@ -1,4 +1,6 @@
-import { useEffect, useState, useMemo } from 'react';
+import { useContext, useEffect, useState, useMemo } from 'react';
+import { UserContext } from '../../context/userContext';
+import { normalizeRole } from '../../utils/role';
 import { Modal, Button, message, Table, Form, Tag, InputNumber, Radio, Card, Row, Col, Input } from 'antd';
 import { EditOutlined, DeleteOutlined } from "@ant-design/icons";
 import EditProductsModal from '../Shipping/EditProductsModal';
@@ -17,6 +19,8 @@ const resolveBranchId = (value: any): string => {
 };
 
 const ModalSalesHistory = ({ visible, onClose, shipping, onSave, isAdmin }: any) => {
+  const { user }: any = useContext(UserContext);
+  const isSeller = normalizeRole(user?.role) === 'seller';
   const [products, setProducts] = useState<any[]>([]);
   const [originalProducts, setOriginalProducts] = useState<any[]>([]);
   const [editProductsModalVisible, setEditProductsModalVisible] = useState(false);
@@ -536,7 +540,7 @@ const ModalSalesHistory = ({ visible, onClose, shipping, onSave, isAdmin }: any)
                   <Radio.Button value="si">Sí</Radio.Button>
                   <Radio.Button value="no">No</Radio.Button>
                   <Radio.Button value="adelanto">Pago Adelanto</Radio.Button>
-                  <Radio.Button value="adelanto_tu_punto">Adelanto a Tu Punto</Radio.Button>
+                  {!isSeller && <Radio.Button value="adelanto_tu_punto">Adelanto a Tu Punto</Radio.Button>}
                 </Radio.Group>
               </div>
             </Col>

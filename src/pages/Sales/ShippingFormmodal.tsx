@@ -1,6 +1,8 @@
 import { Modal, Form, Input, InputNumber, Button, Radio, Col, Row, DatePicker, TimePicker, Card, message, Select, Switch } from 'antd';
 import { UserOutlined, PhoneOutlined, CommentOutlined, PlusOutlined, MinusOutlined } from '@ant-design/icons';
-import {useEffect, useMemo, useState} from 'react';
+import {useContext, useEffect, useMemo, useState} from 'react';
+import { UserContext } from '../../context/userContext';
+import { normalizeRole } from '../../utils/role';
 import { registerShippingAPI, updateShippingAPI  } from '../../api/shipping';
 import { sendMessageAPI } from '../../api/whatsapp';
 import { useWatch } from 'antd/es/form/Form';
@@ -88,6 +90,8 @@ function ShippingFormModal({
                                //handleDebt,
                                clearSelectedProducts, isAdmin, isFarmer = false, sellers, suc
                            }: any) {
+    const { user }: any = useContext(UserContext);
+    const isSeller = normalizeRole(user?.role) === 'seller';
     const branchIdFromProps = suc || localStorage.getItem("sucursalId");
     const [loading, setLoading] = useState(false);
     const [qrInput, setQrInput] = useState<number>(0);
@@ -838,9 +842,7 @@ function ShippingFormModal({
                                     <Radio.Button value="si">Sí</Radio.Button>
                                     <Radio.Button value="no">No</Radio.Button>
                                     <Radio.Button value="adelanto" disabled={hayMultiplesVendedores}>Pago Adelanto</Radio.Button>
-                                    {isFarmer ? (
-                                      <Radio.Button value="adelanto_tu_punto">Adelanto a Tu Punto</Radio.Button>
-                                    ) : (
+                                    {!isSeller && (
                                       <Radio.Button value="adelanto_tu_punto">Adelanto a Tu Punto</Radio.Button>
                                     )}
                                 </Radio.Group>
